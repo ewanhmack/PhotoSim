@@ -77,7 +77,7 @@ bool ULensJSONImporter::ImportLensesFromString(const FString& JSONString, TArray
 		Lens.WeightKG = static_cast<float>(WeightGrams) / 1000.f;
 		Lens.ZoomStepMM = Lens.IsPrime() ? 1.f : FMath::Max(1.f, (MaxFocal - MinFocal) / 10.f);
 		Lens.Name = FText::FromString(FString::Printf(TEXT("%s %s"), *Focal, *Fstop));
-		ComputeGridFootprint(Lens.MaxFocalLengthMM, Lens.WeightKG, Lens.GridWidth, Lens.GridHeight);
+		ComputeGridFootprint(Lens.MaxFocalLengthMM, Lens.WeightKG, Lens.IsPrime(), Lens.ShapeCells);
 
 		if (Lens.IsPrime() != bJsonPrime)
 		{
@@ -149,8 +149,48 @@ bool ULensJSONImporter::ParseFstopRange(const FString& Fstop, float& OutWideAtMi
 	return true;
 }
 
-void ULensJSONImporter::ComputeGridFootprint(float MaxFocalLengthMM, float WeightKG, int32& OutWidth, int32& OutHeight)
+TArray<FIntPoint> ULensJSONImporter::GetShapeTemplateCells(ELensShapeTemplate Template)
 {
-	OutWidth = (MaxFocalLengthMM <= 50.f) ? 1 : 2;
-	OutHeight = (WeightKG >= 1.2f) ? 2 : 1;
+	switch (Template)
+	{
+	case ELensShapeTemplate::Pancake:
+		return { FIntPoint(0, 0) };
+	case ELensShapeTemplate::StandardBlock:
+		return { FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(1, 1) };
+	case ELensShapeTemplate::TelephotoBar:
+		return { FIntPoint(0, 0), FIntPoint(0, 1), FIntPoint(0, 2) };
+	case ELensShapeTemplate::TelephotoHood:
+		return { FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(0, 2) };
+	case ELensShapeTemplate::SuperTeleBarrel:
+		return { FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(1, 1), FIntPoint(0, 2), FIntPoint(0, 3) };
+	default:
+		checkNoEntry();
+		return { FIntPoint(0, 0) };
+	}
+}
+
+ULensJSONImporter::ELensShapeTemplate ULensJSONImporter::ComputeShapeTemplate(float MaxFocalLengthMM, float WeightKG, bool bIsPrime)
+{
+	if (MaxFocalLengthMM > 200.f)
+	{
+		return ELensShapeTemplate::SuperTeleBarrel;
+	}
+	if (MaxFocalLengthMM > 135.f)
+	{
+		return ELensShapeTemplate::TelephotoHood;
+	}
+	if (MaxFocalLengthMM > 70.f || (bIsPrime && MaxFocalLengthMM > 50.f))
+	{
+		return ELensShapeTemplate::TelephotoBar;
+	}
+	if (MaxFocalLengthMM > 35.f || WeightKG >= 0.6f)
+	{
+		return ELensShapeTemplate::StandardBlock;
+	}
+	return ELensShapeTemplate::Pancake;
+}
+
+void ULensJSONImporter::ComputeGridFootprint(float MaxFocalLengthMM, float WeightKG, bool bIsPrime, TArray<FIntPoint>& OutShapeCells)
+{
+	OutShapeCells = GetShapeTemplateCells(ComputeShapeTemplate(MaxFocalLengthMM, WeightKG, bIsPrime));
 }

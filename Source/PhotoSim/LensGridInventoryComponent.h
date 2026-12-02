@@ -13,9 +13,13 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnActiveLensChanged, FGuid /*LensId, invali
 /**
  * Every lens the player owns lives here, not on any specific camera - picking up a different
  * camera body doesn't lose your lenses. Each owned lens sits in exactly one place: a cell anchor
- * in the GridWidth x GridHeight grid, or one of NumHotbarSlots hotbar slots. The hotbar is the
- * equip point - UTP_CameraComponent listens for OnActiveLensChanged and applies whichever lens is
- * in the currently active hotbar slot to its live dials.
+ * (plus a 0-3 rotation step) in the GridWidth x GridHeight grid, or one of NumHotbarSlots hotbar
+ * slots. The hotbar is the equip point - UTP_CameraComponent listens for OnActiveLensChanged and
+ * applies whichever lens is in the currently active hotbar slot to its live dials.
+ *
+ * A lens's shape (FLensDefinition::ShapeCells) isn't necessarily a filled rectangle - a big
+ * telephoto's silhouette can be bigger than its bounding box, Tetris-piece style - so placement
+ * checks walk the actual cell list, rotated, rather than a Width x Height rectangle.
  *
  * Lenses are identified by FGuid rather than array index, since index would silently go stale the
  * moment anything else moves - a drag-and-drop UI is constantly moving things.
@@ -26,21 +30,24 @@ class PHOTOSIM_API ULensGridInventoryComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
-	static constexpr int32 GridWidth = 16;
-	static constexpr int32 GridHeight = 16;
+	static constexpr int32 GridWidth = 6;
+	static constexpr int32 GridHeight = 8;
 	static constexpr int32 NumHotbarSlots = 3;
 
-	/** Adds a new owned lens, auto-placed in the first free grid slot (row-major). Returns its new Id, or an invalid Guid if it doesn't fit anywhere. */
+	/** Adds a new owned lens, auto-placed (and auto-rotated) in the first free grid slot. Returns its new Id, or an invalid Guid if it doesn't fit anywhere in any rotation. */
 	FGuid AddLens(const FLensDefinition& Definition);
 
 	/** Removes a lens entirely, from wherever it currently is. Returns false (OutDefinition untouched) if Id isn't owned. */
 	bool RemoveLens(const FGuid& LensId, FLensDefinition& OutDefinition);
 
-	/** True if a Width x Height footprint at (X,Y) is in bounds and doesn't overlap any owned lens other than IgnoreId. */
-	bool CanPlaceAt(int32 X, int32 Y, int32 Width, int32 Height, const FGuid& IgnoreId) const;
+	/** True if LensId's shape, rotated by Rotation and anchored at (X,Y), is in bounds and doesn't overlap any other owned lens. Used by the widget for live placement-preview highlighting while carrying. */
+	bool CanPlaceShapeAt(const FGuid& LensId, int32 X, int32 Y, int32 Rotation) const;
 
-	/** Moves an owned lens (from the grid or a hotbar slot) to a specific grid anchor. False (nothing moved) if it doesn't fit there. */
-	bool MoveLensToGrid(const FGuid& LensId, int32 X, int32 Y);
+	/** Moves an owned lens (from the grid or a hotbar slot) to a specific grid anchor at a given rotation (0-3, wrapped). False (nothing moved) if the rotated shape doesn't fit there. */
+	bool MoveLensToGrid(const FGuid& LensId, int32 X, int32 Y, int32 Rotation);
+
+	/** Current grid rotation (0-3) of LensId, or 0 if it isn't placed in the grid. */
+	int32 GetGridRotation(const FGuid& LensId) const;
 
 	/**
 	 * Moves an owned lens (from the grid or another hotbar slot) into HotbarSlotIndex. Whatever was
@@ -72,11 +79,14 @@ public:
 	/** Fires when the active hotbar slot's occupant changes, including via SetActiveHotbarSlot itself landing on a different lens. */
 	FOnActiveLensChanged OnActiveLensChanged;
 
-	/** True if LocalPoint, a 1x1 grid cell occupancy row-major array, has every cell of a Width x Height rectangle anchored at (X,Y) clear. Pure so the packing logic is unit-testable without a live component. */
-	static bool CanPlaceFootprint(int32 X, int32 Y, int32 Width, int32 Height, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells);
+	/** Rotates Cells 90 degrees clockwise, Steps times (wrapped to 0-3), then re-normalizes so the bounding box's min X and min Y are both 0 again - callers can anchor the result directly. Pure so it's unit-testable on its own. */
+	static TArray<FIntPoint> RotateShape(const TArray<FIntPoint>& Cells, int32 Steps);
 
-	/** Scans row-major for the first (X,Y) a Width x Height footprint fits per CanPlaceFootprint. False if nothing fits anywhere. */
-	static bool FindFirstFreeSlot(int32 Width, int32 Height, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells, int32& OutX, int32& OutY);
+	/** True if every one of ShapeCells, anchored at (X,Y), is in bounds and unoccupied in an InGridWidth x InGridHeight row-major OccupiedCells array. ShapeCells is assumed already rotated/normalized. Pure so the packing logic is unit-testable without a live component. */
+	static bool CanPlaceShape(int32 X, int32 Y, const TArray<FIntPoint>& ShapeCells, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells);
+
+	/** Scans row-major, trying all 4 rotations at each cell, for the first (X,Y,Rotation) ShapeCells fits per CanPlaceShape. False (nothing fits anywhere in any rotation) otherwise. */
+	static bool FindFirstFreeSlotForShape(const TArray<FIntPoint>& ShapeCells, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells, int32& OutX, int32& OutY, int32& OutRotation);
 
 protected:
 	virtual void BeginPlay() override;
@@ -87,6 +97,8 @@ private:
 
 	TMap<FGuid, FLensDefinition> OwnedLenses;
 	TMap<FGuid, FIntPoint> GridPositions;
+	/** Rotation (0-3) of each grid-placed lens. Absent (defaults to 0 via FindRef) for anything not currently in the grid. */
+	TMap<FGuid, int32> GridRotations;
 	TArray<FGuid> HotbarSlots{FGuid(), FGuid(), FGuid()};
 	int32 ActiveHotbarSlotIndex = 0;
 

@@ -223,6 +223,21 @@ FText UViewfinderWidget::GetExposureModeText() const
 	return OwningCamera.IsValid() ? OwningCamera->GetExposureModeDisplayText() : FText::GetEmpty();
 }
 
+FText UViewfinderWidget::GetFilmShotCounterText() const
+{
+	if (!OwningCamera.IsValid() || OwningCamera->CurrentBodyDefinition.MediumType != ECameraMediumType::Film)
+	{
+		return FText::GetEmpty();
+	}
+	return FText::FromString(FString::Printf(TEXT("Shot %d/%d"), OwningCamera->ShotsTakenOnRoll, OwningCamera->CurrentBodyDefinition.FilmRollCapacity));
+}
+
+EVisibility UViewfinderWidget::GetFilmShotCounterVisibility() const
+{
+	return (OwningCamera.IsValid() && OwningCamera->CurrentBodyDefinition.MediumType == ECameraMediumType::Film)
+		? EVisibility::Visible : EVisibility::Collapsed;
+}
+
 float UViewfinderWidget::GetFocusFraction() const
 {
 	if (!OwningCamera.IsValid())
@@ -320,6 +335,15 @@ TSharedRef<SWidget> UViewfinderWidget::MakeExposureReadout() const
 		+ SHorizontalBox::Slot().AutoWidth().Padding(8.f, 0.f)
 		[
 			SNew(STextBlock).Text_UObject(this, &UViewfinderWidget::GetISOText).Font(Font).ColorAndOpacity(TextColor)
+		]
+
+		+ SHorizontalBox::Slot().AutoWidth().Padding(8.f, 0.f)
+		[
+			SNew(STextBlock)
+			.Visibility_UObject(this, &UViewfinderWidget::GetFilmShotCounterVisibility)
+			.Text_UObject(this, &UViewfinderWidget::GetFilmShotCounterText)
+			.Font(Font)
+			.ColorAndOpacity(TextColor)
 		];
 }
 
@@ -398,10 +422,7 @@ TSharedRef<SWidget> UViewfinderWidget::MakeRotationMask() const
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(MaskExtent)[ MakeFlatColorBox(FLinearColor::Black) ] ]
-				// TEMPORARY DIAGNOSTIC: bright, semi-transparent magenta instead of SNew(SSpacer),
-				// so a screenshot shows exactly where this "hole" actually lands relative to the
-				// frame border - revert to SNew(SSpacer) once the real bug is found.
-				+ SHorizontalBox::Slot().FillWidth(1.f)[ MakeFlatColorBox(FLinearColor(1.f, 0.f, 1.f, 0.5f)) ]
+				+ SHorizontalBox::Slot().FillWidth(1.f)[ SNew(SSpacer) ]
 				+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(MaskExtent)[ MakeFlatColorBox(FLinearColor::Black) ] ]
 			]
 

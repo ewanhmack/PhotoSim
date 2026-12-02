@@ -29,38 +29,65 @@ void ULensGridInventoryComponent::RefreshCarriedWeight()
 	Inventory->RegisterWeight(this, TotalWeightKG);
 }
 
-bool ULensGridInventoryComponent::CanPlaceFootprint(int32 X, int32 Y, int32 Width, int32 Height, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells)
+TArray<FIntPoint> ULensGridInventoryComponent::RotateShape(const TArray<FIntPoint>& Cells, int32 Steps)
 {
-	if (X < 0 || Y < 0 || Width <= 0 || Height <= 0 || X + Width > InGridWidth || Y + Height > InGridHeight)
+	TArray<FIntPoint> Result = Cells;
+	Steps = ((Steps % 4) + 4) % 4;
+
+	for (int32 Step = 0; Step < Steps; ++Step)
 	{
-		return false;
+		int32 MaxY = 0;
+		for (const FIntPoint& Cell : Result)
+		{
+			MaxY = FMath::Max(MaxY, Cell.Y);
+		}
+
+		// Clockwise 90: (x,y) -> (MaxY - y, x). With the input already normalized to min (0,0),
+		// this lands the result normalized too - no separate re-offset pass needed.
+		for (FIntPoint& Cell : Result)
+		{
+			Cell = FIntPoint(MaxY - Cell.Y, Cell.X);
+		}
 	}
 
-	for (int32 CellY = Y; CellY < Y + Height; ++CellY)
+	return Result;
+}
+
+bool ULensGridInventoryComponent::CanPlaceShape(int32 X, int32 Y, const TArray<FIntPoint>& ShapeCells, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells)
+{
+	for (const FIntPoint& Cell : ShapeCells)
 	{
-		for (int32 CellX = X; CellX < X + Width; ++CellX)
+		const int32 CellX = X + Cell.X;
+		const int32 CellY = Y + Cell.Y;
+		if (CellX < 0 || CellY < 0 || CellX >= InGridWidth || CellY >= InGridHeight)
 		{
-			if (OccupiedCells[CellY * InGridWidth + CellX])
-			{
-				return false;
-			}
+			return false;
+		}
+		if (OccupiedCells[CellY * InGridWidth + CellX])
+		{
+			return false;
 		}
 	}
 
 	return true;
 }
 
-bool ULensGridInventoryComponent::FindFirstFreeSlot(int32 Width, int32 Height, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells, int32& OutX, int32& OutY)
+bool ULensGridInventoryComponent::FindFirstFreeSlotForShape(const TArray<FIntPoint>& ShapeCells, int32 InGridWidth, int32 InGridHeight, const TArray<bool>& OccupiedCells, int32& OutX, int32& OutY, int32& OutRotation)
 {
-	for (int32 Y = 0; Y <= InGridHeight - Height; ++Y)
+	for (int32 Rotation = 0; Rotation < 4; ++Rotation)
 	{
-		for (int32 X = 0; X <= InGridWidth - Width; ++X)
+		const TArray<FIntPoint> Rotated = RotateShape(ShapeCells, Rotation);
+		for (int32 Y = 0; Y < InGridHeight; ++Y)
 		{
-			if (CanPlaceFootprint(X, Y, Width, Height, InGridWidth, InGridHeight, OccupiedCells))
+			for (int32 X = 0; X < InGridWidth; ++X)
 			{
-				OutX = X;
-				OutY = Y;
-				return true;
+				if (CanPlaceShape(X, Y, Rotated, InGridWidth, InGridHeight, OccupiedCells))
+				{
+					OutX = X;
+					OutY = Y;
+					OutRotation = Rotation;
+					return true;
+				}
 			}
 		}
 	}
@@ -86,9 +113,12 @@ TArray<bool> ULensGridInventoryComponent::BuildOccupancyGrid(const FGuid& Exclud
 			continue;
 		}
 
-		for (int32 CellY = Entry.Value.Y; CellY < Entry.Value.Y + Definition->GridHeight; ++CellY)
+		const TArray<FIntPoint> RotatedCells = RotateShape(Definition->ShapeCells, GridRotations.FindRef(Entry.Key));
+		for (const FIntPoint& Cell : RotatedCells)
 		{
-			for (int32 CellX = Entry.Value.X; CellX < Entry.Value.X + Definition->GridWidth; ++CellX)
+			const int32 CellX = Entry.Value.X + Cell.X;
+			const int32 CellY = Entry.Value.Y + Cell.Y;
+			if (CellX >= 0 && CellX < GridWidth && CellY >= 0 && CellY < GridHeight)
 			{
 				Occupied[CellY * GridWidth + CellX] = true;
 			}
@@ -102,8 +132,8 @@ FGuid ULensGridInventoryComponent::AddLens(const FLensDefinition& Definition)
 {
 	TArray<bool> Occupied = BuildOccupancyGrid(FGuid());
 
-	int32 X, Y;
-	if (!FindFirstFreeSlot(Definition.GridWidth, Definition.GridHeight, GridWidth, GridHeight, Occupied, X, Y))
+	int32 X, Y, Rotation;
+	if (!FindFirstFreeSlotForShape(Definition.ShapeCells, GridWidth, GridHeight, Occupied, X, Y, Rotation))
 	{
 		return FGuid();
 	}
@@ -111,6 +141,7 @@ FGuid ULensGridInventoryComponent::AddLens(const FLensDefinition& Definition)
 	const FGuid NewId = FGuid::NewGuid();
 	OwnedLenses.Add(NewId, Definition);
 	GridPositions.Add(NewId, FIntPoint(X, Y));
+	GridRotations.Add(NewId, Rotation);
 
 	OnInventoryChanged.Broadcast();
 	return NewId;
@@ -132,15 +163,20 @@ bool ULensGridInventoryComponent::RemoveLens(const FGuid& LensId, FLensDefinitio
 	return true;
 }
 
-bool ULensGridInventoryComponent::CanPlaceAt(int32 X, int32 Y, int32 Width, int32 Height, const FGuid& IgnoreId) const
-{
-	return CanPlaceFootprint(X, Y, Width, Height, GridWidth, GridHeight, BuildOccupancyGrid(IgnoreId));
-}
-
-bool ULensGridInventoryComponent::MoveLensToGrid(const FGuid& LensId, int32 X, int32 Y)
+bool ULensGridInventoryComponent::CanPlaceShapeAt(const FGuid& LensId, int32 X, int32 Y, int32 Rotation) const
 {
 	const FLensDefinition* Definition = OwnedLenses.Find(LensId);
-	if (Definition == nullptr || !CanPlaceAt(X, Y, Definition->GridWidth, Definition->GridHeight, LensId))
+	if (Definition == nullptr)
+	{
+		return false;
+	}
+	return CanPlaceShape(X, Y, RotateShape(Definition->ShapeCells, Rotation), GridWidth, GridHeight, BuildOccupancyGrid(LensId));
+}
+
+bool ULensGridInventoryComponent::MoveLensToGrid(const FGuid& LensId, int32 X, int32 Y, int32 Rotation)
+{
+	Rotation = ((Rotation % 4) + 4) % 4;
+	if (!OwnedLenses.Contains(LensId) || !CanPlaceShapeAt(LensId, X, Y, Rotation))
 	{
 		return false;
 	}
@@ -149,6 +185,7 @@ bool ULensGridInventoryComponent::MoveLensToGrid(const FGuid& LensId, int32 X, i
 
 	ClearPlacement(LensId);
 	GridPositions.Add(LensId, FIntPoint(X, Y));
+	GridRotations.Add(LensId, Rotation);
 
 	if (PreviousHotbarSlot != INDEX_NONE)
 	{
@@ -157,6 +194,11 @@ bool ULensGridInventoryComponent::MoveLensToGrid(const FGuid& LensId, int32 X, i
 
 	OnInventoryChanged.Broadcast();
 	return true;
+}
+
+int32 ULensGridInventoryComponent::GetGridRotation(const FGuid& LensId) const
+{
+	return GridRotations.FindRef(LensId);
 }
 
 bool ULensGridInventoryComponent::MoveLensToHotbar(const FGuid& LensId, int32 HotbarSlotIndex)
@@ -182,15 +224,16 @@ bool ULensGridInventoryComponent::MoveLensToHotbar(const FGuid& LensId, int32 Ho
 
 	if (DisplacedLensId.IsValid())
 	{
-		// Try to put the displaced lens back exactly where the mover came from, if the mover came
-		// from the grid and the displaced lens's footprint fits there too; otherwise the first free
-		// slot; if neither works the displaced lens is left with no placement (still owned).
-		const FLensDefinition* DisplacedDefinition = OwnedLenses.Find(DisplacedLensId);
+		// Try to put the displaced lens back exactly where the mover came from, at whatever
+		// rotation it already had, if the mover came from the grid and the displaced lens's shape
+		// fits there too; otherwise the first free slot (any rotation); if neither works the
+		// displaced lens is left with no placement (still owned).
+		const int32 DisplacedRotation = GridRotations.FindRef(DisplacedLensId);
 		bool bPlaced = false;
-		if (bMoverWasInGrid && DisplacedDefinition != nullptr
-			&& CanPlaceFootprint(MoverOldGridPosition.X, MoverOldGridPosition.Y, DisplacedDefinition->GridWidth, DisplacedDefinition->GridHeight, GridWidth, GridHeight, BuildOccupancyGrid(DisplacedLensId)))
+		if (bMoverWasInGrid && CanPlaceShapeAt(DisplacedLensId, MoverOldGridPosition.X, MoverOldGridPosition.Y, DisplacedRotation))
 		{
 			GridPositions.Add(DisplacedLensId, MoverOldGridPosition);
+			GridRotations.Add(DisplacedLensId, DisplacedRotation);
 			bPlaced = true;
 		}
 		if (!bPlaced)
@@ -251,6 +294,7 @@ void ULensGridInventoryComponent::SetActiveHotbarSlot(int32 SlotIndex)
 void ULensGridInventoryComponent::ClearPlacement(const FGuid& LensId)
 {
 	GridPositions.Remove(LensId);
+	GridRotations.Remove(LensId);
 	const int32 HotbarSlotIndex = HotbarSlots.IndexOfByKey(LensId);
 	if (HotbarSlotIndex != INDEX_NONE)
 	{
@@ -267,13 +311,14 @@ bool ULensGridInventoryComponent::PlaceInFirstFreeGridSlot(const FGuid& LensId)
 		return false;
 	}
 
-	int32 X, Y;
-	if (!FindFirstFreeSlot(Definition->GridWidth, Definition->GridHeight, GridWidth, GridHeight, BuildOccupancyGrid(LensId), X, Y))
+	int32 X, Y, Rotation;
+	if (!FindFirstFreeSlotForShape(Definition->ShapeCells, GridWidth, GridHeight, BuildOccupancyGrid(LensId), X, Y, Rotation))
 	{
 		return false;
 	}
 
 	GridPositions.Add(LensId, FIntPoint(X, Y));
+	GridRotations.Add(LensId, Rotation);
 	return true;
 }
 

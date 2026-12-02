@@ -97,6 +97,19 @@ public:
 	 */
 	void SetupLiveViewScreen(UStaticMeshComponent* InScreenMesh, UMaterialInterface* InScreenMaterialBase);
 
+	/**
+	 * Records which ACameraPickup subclass this rig was picked up from, set once by
+	 * ACameraPickup::HandlePickUp right after attaching. Dropping the camera again (see
+	 * ACameraPickup::DropEquippedCamera) spawns a fresh instance of THIS class rather than the
+	 * generic base ACameraPickup - every per-body tuning (Body's mesh, HipPose/ViewfinderPose,
+	 * RaiseInterpSpeed, anything else a Blueprint overrides) comes along for free that way,
+	 * instead of DropEquippedCamera needing to know about and copy each one by hand, which is
+	 * exactly how this kept resurfacing as a new symptom each time one more property turned out
+	 * to be body-specific too.
+	 */
+	void SetEquippedPickupClass(TSubclassOf<AActor> InClass) { EquippedPickupClass = InClass; }
+	TSubclassOf<AActor> GetEquippedPickupClass() const { return EquippedPickupClass; }
+
 	/** Where the lens capture sits, relative to this component - line this up with the imported mesh's actual lens */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Photo")
 	FVector LensCaptureOffset = FVector(8.6f, 0.f, 0.f);
@@ -462,6 +475,14 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> HotbarSlot3Action;
 
+	/** Gamepad D-pad Left/Right (1D axis): cycle the active hotbar slot */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> HotbarCycleAction;
+
+	/** Gamepad R3 tap: cycle exposure mode forward by one step, no modifier hold needed */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ExposureModeTapAction;
+
 protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -485,6 +506,8 @@ protected:
 	void Input_HotbarSlot1(const FInputActionValue& Value);
 	void Input_HotbarSlot2(const FInputActionValue& Value);
 	void Input_HotbarSlot3(const FInputActionValue& Value);
+	void Input_HotbarCycle(const FInputActionValue& Value);
+	void Input_ExposureModeTap(const FInputActionValue& Value);
 
 	/** Applies Aperture/ShutterSpeed/ISO as a fixed Manual exposure (plus DOF/motion blur/grain) onto a post process settings struct. Pass bIsSceneCapture=true for PhotoCapture/LensCapture to also apply CaptureExposureCompensationEV. */
 	void ApplyExposureSettings(FPostProcessSettings& PPS, bool bIsSceneCapture = false) const;
@@ -530,6 +553,9 @@ private:
 	/** Created lazily in SetupLiveViewScreen, attached to this component at the lens position */
 	UPROPERTY(Transient)
 	TObjectPtr<USceneCaptureComponent2D> LensCapture;
+
+	/** See SetEquippedPickupClass's own comment. */
+	TSubclassOf<AActor> EquippedPickupClass;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> LiveViewTarget;

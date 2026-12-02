@@ -54,6 +54,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera Body")
 	FCameraBodyDefinition BodyDefinition;
 
+	/** Drops Character's currently-equipped camera (if any) into the world as a fresh ACameraPickup at its own body definition, then removes it from the character - called before attaching this pickup's own camera, so picking up a second body swaps rather than being silently refused. Public so it's directly testable. */
+	static void DropEquippedCamera(APhotoSimCharacter* Character);
+
 protected:
 	virtual void BeginPlay() override;
 

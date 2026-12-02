@@ -68,13 +68,16 @@ struct FLensDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lens")
 	TSoftObjectPtr<UStaticMesh> OverrideMesh;
 
-	/** How many cells wide this lens occupies in the grid inventory. See ULensJSONImporter::ComputeGridFootprint for how the JSON catalog derives this. */
+	/**
+	 * Cells this lens occupies in the grid inventory, anchor-relative, in its canonical (unrotated)
+	 * orientation - {(0,0)} for a plain 1x1 lens. Not necessarily a filled rectangle: a big
+	 * telephoto's shape can be bigger than its "box" (e.g. a wide hood end narrowing to a thinner
+	 * barrel), same idea as a Tetris piece. See ULensJSONImporter::ComputeGridFootprint for how the
+	 * JSON catalog derives this, and ULensGridInventoryComponent::RotateShape for how a placed
+	 * lens's current rotation is applied on top at runtime.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lens|Inventory")
-	int32 GridWidth = 1;
-
-	/** How many cells tall this lens occupies in the grid inventory. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lens|Inventory")
-	int32 GridHeight = 1;
+	TArray<FIntPoint> ShapeCells = { FIntPoint(0, 0) };
 
 	bool IsPrime() const { return FMath::IsNearlyEqual(MinFocalLengthMM, MaxFocalLengthMM); }
 };

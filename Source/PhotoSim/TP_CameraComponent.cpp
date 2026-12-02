@@ -134,9 +134,14 @@ UTP_CameraComponent::UTP_CameraComponent()
 	ISOStep = 100.f;
 	MaxFilmGrainIntensity = 1.f;
 
-	// Starting guess to offset the mismatch between the physical exposure formula and this
-	// project's (likely uncalibrated) light intensities. Nudge live in the viewfinder to taste.
-	ExposureCompensationEV = 8.f;
+	// Was 8 (an uncalibrated starting guess from when this was still fighting the physical
+	// exposure formula - see ApplyExposureSettings's own comment on why that's disabled now).
+	// With that formula off, AutoExposureBias's 2^N curve means +8 is a 256x multiplier on top of
+	// an otherwise-neutral baseline - confirmed via live diagnostic to still render solid black
+	// rather than the overexposure that number alone would suggest. 0 is the actual neutral
+	// baseline (passes the scene's native brightness through unmodified) - nudge live in the
+	// viewfinder to taste from here, not from the old value.
+	ExposureCompensationEV = 0.f;
 
 	// Calibrated from the Manual defaults above, so switching into Auto or a priority mode for
 	// the first time doesn't jump brightness - see TargetEV's own comment in the header.
@@ -170,6 +175,10 @@ UTP_CameraComponent::UTP_CameraComponent()
 	static ConstructorHelpers::FObjectFinder<UInputAction> HotbarSlot1ActionAsset(TEXT("/Game/PhotoSim/Input/IA_HotbarSlot1.IA_HotbarSlot1"));
 	static ConstructorHelpers::FObjectFinder<UInputAction> HotbarSlot2ActionAsset(TEXT("/Game/PhotoSim/Input/IA_HotbarSlot2.IA_HotbarSlot2"));
 	static ConstructorHelpers::FObjectFinder<UInputAction> HotbarSlot3ActionAsset(TEXT("/Game/PhotoSim/Input/IA_HotbarSlot3.IA_HotbarSlot3"));
+	// Gamepad-only actions - D-pad Left/Right has no keyboard/mouse equivalent, and R3-tap cycles
+	// exposure mode without the hold-and-scroll gesture ExposureModeModifierAction needs on KBM.
+	static ConstructorHelpers::FObjectFinder<UInputAction> HotbarCycleActionAsset(TEXT("/Game/PhotoSim/Input/IA_HotbarCycle.IA_HotbarCycle"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> ExposureModeTapActionAsset(TEXT("/Game/PhotoSim/Input/IA_ExposureModeTap.IA_ExposureModeTap"));
 
 	AimAction = AimActionAsset.Object;
 	ZoomAction = ZoomActionAsset.Object;
@@ -185,6 +194,8 @@ UTP_CameraComponent::UTP_CameraComponent()
 	HotbarSlot1Action = HotbarSlot1ActionAsset.Object;
 	HotbarSlot2Action = HotbarSlot2ActionAsset.Object;
 	HotbarSlot3Action = HotbarSlot3ActionAsset.Object;
+	HotbarCycleAction = HotbarCycleActionAsset.Object;
+	ExposureModeTapAction = ExposureModeTapActionAsset.Object;
 
 	// The starter lens is seeded once, on the character (see APhotoSimCharacter::BeginPlay), not
 	// here - lenses live in the character's lens bag now, independent of whichever camera (if any)
@@ -213,7 +224,14 @@ bool UTP_CameraComponent::AttachCamera(APhotoSimCharacter* TargetCharacter)
 	// GripPoint socket lives on the arms skeleton and inherits its walk-cycle bob/sway, which
 	// reads as the camera model drifting around while moving. The camera component itself only
 	// rotates with mouselook, so anything attached to it stays visually locked in place on screen.
-	FAttachmentTransformRules AttachmentRules(EAttachmentRule::SnapToTarget, true);
+	//
+	// Scale must stay KeepRelative, not SnapToTarget: some body variants (the vintage film body's
+	// oversized imported mesh, scaled to 0.06 in BP_FilmCameraPickup's defaults to look right on
+	// the ground) rely on this component's own RelativeScale3D to size the model correctly.
+	// SnapToTarget resets relative scale to identity against the new parent, which silently threw
+	// that compensation away on pickup and left the film camera rendering ~17x too large. Location
+	// and rotation keep SnapToTarget harmlessly, since the next line overwrites both anyway.
+	FAttachmentTransformRules AttachmentRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepRelative, true);
 	AttachToComponent(Character->GetFirstPersonCameraComponent(), AttachmentRules);
 	SetRelativeLocationAndRotation(HipPose.GetLocation(), HipPose.GetRotation());
 
@@ -268,6 +286,14 @@ bool UTP_CameraComponent::AttachCamera(APhotoSimCharacter* TargetCharacter)
 			if (HotbarSlot3Action != nullptr)
 			{
 				EnhancedInputComponent->BindAction(HotbarSlot3Action, ETriggerEvent::Started, this, &UTP_CameraComponent::Input_HotbarSlot3);
+			}
+			if (HotbarCycleAction != nullptr)
+			{
+				EnhancedInputComponent->BindAction(HotbarCycleAction, ETriggerEvent::Started, this, &UTP_CameraComponent::Input_HotbarCycle);
+			}
+			if (ExposureModeTapAction != nullptr)
+			{
+				EnhancedInputComponent->BindAction(ExposureModeTapAction, ETriggerEvent::Started, this, &UTP_CameraComponent::Input_ExposureModeTap);
 			}
 		}
 	}
@@ -363,7 +389,15 @@ void UTP_CameraComponent::SetupLiveViewScreen(UStaticMeshComponent* InScreenMesh
 	// camera itself is pointed at rather than reusing the player's eye camera.
 	LensCapture = NewObject<USceneCaptureComponent2D>(Character, TEXT("LensCapture"));
 	LensCapture->SetupAttachment(this);
-	LensCapture->SetRelativeLocation(LensCaptureOffset);
+	// LensCaptureOffset means "world-space cm in front of the lens at the model's true size" -
+	// SetRelativeLocation alone would scale it down by whatever compensating RelativeScale3D a
+	// body variant uses (e.g. BP_FilmCameraPickup's 0.06, to shrink an oversized imported mesh),
+	// shrinking an 8.6cm offset to ~0.5cm and burying the capture inside the camera model's own
+	// geometry - which renders solid black. Dividing by this component's own scale keeps the
+	// effective world offset constant regardless of per-instance compensating scale.
+	const FVector ThisScale = GetComponentScale();
+	const FVector SafeScale(FMath::Max(ThisScale.X, KINDA_SMALL_NUMBER), FMath::Max(ThisScale.Y, KINDA_SMALL_NUMBER), FMath::Max(ThisScale.Z, KINDA_SMALL_NUMBER));
+	LensCapture->SetRelativeLocation(LensCaptureOffset / SafeScale);
 	LensCapture->bCaptureEveryFrame = true;
 	LensCapture->bCaptureOnMovement = false;
 	LensCapture->CaptureSource = SCS_FinalColorLDR;
@@ -390,6 +424,22 @@ void UTP_CameraComponent::ToggleViewfinder()
 	bIsAiming = !bIsAiming;
 
 	UE_LOG(LogTemp, Log, TEXT("[Camera] Viewfinder %s"), bIsAiming ? TEXT("raised") : TEXT("lowered"));
+
+	// The held camera's own body (and LCD screen) shouldn't be visible while looking through its
+	// own viewfinder - a real optical viewfinder puts your eye past the body entirely, not up
+	// against it. Without this, ViewfinderPose's deliberately-close offset (right up at the eye,
+	// so the readout feels centred) visually overlaps the player's own view for any body whose
+	// mesh reaches far enough forward from its own origin - the vintage film body's oversized
+	// import margin especially, even after its separate 0.06 scale correction. Body/Screen are
+	// scene-attached children of this component (see ACameraPickup::HandlePickUp), not owned by
+	// it, so they're found rather than stored.
+	for (USceneComponent* Child : GetAttachChildren())
+	{
+		if (UPrimitiveComponent* ChildPrimitive = Cast<UPrimitiveComponent>(Child))
+		{
+			ChildPrimitive->SetVisibility(!bIsAiming);
+		}
+	}
 
 	if (PhotoCapture != nullptr)
 	{
@@ -516,6 +566,25 @@ void UTP_CameraComponent::SetActiveHotbarSlotFromInput(int32 SlotIndex)
 void UTP_CameraComponent::Input_HotbarSlot1(const FInputActionValue& Value) { SetActiveHotbarSlotFromInput(0); }
 void UTP_CameraComponent::Input_HotbarSlot2(const FInputActionValue& Value) { SetActiveHotbarSlotFromInput(1); }
 void UTP_CameraComponent::Input_HotbarSlot3(const FInputActionValue& Value) { SetActiveHotbarSlotFromInput(2); }
+
+void UTP_CameraComponent::Input_HotbarCycle(const FInputActionValue& Value)
+{
+	ULensGridInventoryComponent* LensInventory = GetLensInventory();
+	if (LensInventory == nullptr)
+	{
+		return;
+	}
+
+	const int32 Direction = Value.Get<float>() > 0.f ? 1 : -1;
+	const int32 NumSlots = ULensGridInventoryComponent::NumHotbarSlots;
+	const int32 NextSlot = (LensInventory->GetActiveHotbarSlotIndex() + Direction + NumSlots) % NumSlots;
+	LensInventory->SetActiveHotbarSlot(NextSlot);
+}
+
+void UTP_CameraComponent::Input_ExposureModeTap(const FInputActionValue& Value)
+{
+	CycleExposureMode(1);
+}
 
 void UTP_CameraComponent::ToggleLensInventory()
 {
@@ -843,6 +912,16 @@ void UTP_CameraComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		{
 			PlayerCamera->PostProcessBlendWeight = 1.f;
 			ApplyExposureSettings(PlayerCamera->PostProcessSettings);
+
+			// Temporary diagnostic for the still-black-while-aiming bug - remove once that's closed.
+			if (GFrameCounter % 90 == 0)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[ExposureDiag] Aperture=%.2f ShutterSpeed=%.2f ISO=%.2f ExposureCompensationEV=%.2f Medium=%s AutoExposureBias=%.2f PhysicalExposureApplied=%d"),
+					Aperture, ShutterSpeed, ISO, ExposureCompensationEV,
+					CurrentBodyDefinition.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital"),
+					PlayerCamera->PostProcessSettings.AutoExposureBias,
+					PlayerCamera->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure);
+			}
 		}
 		else
 		{
@@ -1073,8 +1152,19 @@ void UTP_CameraComponent::ApplyExposureSettings(FPostProcessSettings& PPS, bool 
 	PPS.bOverride_DepthOfFieldFstop = true;
 	PPS.DepthOfFieldFstop = Aperture;
 
-	// Flat compensation on top of the physical calculation above - see ExposureCompensationEV's
-	// comment for why this is necessary (the physical formula assumes real-world light units).
+	// Manual mode's physical formula converts Aperture/ShutterSpeed/ISO into a real-world EV100
+	// (e.g. f/4, 1/125s, ISO100 = ~EV11, genuine bright daylight) and uses THAT as the brightness
+	// target. Our lighting isn't calibrated to real photometric units, so any combo far from EV0
+	// crushes the frame toward black - this is what made the film body's realistic exposure values
+	// go black while the digital body's near-EV0 defaults happened to look fine. Disabling this
+	// keeps Aperture/ShutterSpeed/ISO driving DOF/motion-blur/grain below (their real purpose) and
+	// the readout UI, without them also hijacking brightness - only ExposureCompensationEV does,
+	// which is what its own comment already promises ("independent of the physical model").
+	PPS.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	PPS.AutoExposureApplyPhysicalCameraExposure = false;
+
+	// Flat compensation - see ExposureCompensationEV's comment for why this is necessary (the
+	// renderer's lighting isn't calibrated to real-world light units).
 	PPS.bOverride_AutoExposureBias = true;
 	PPS.AutoExposureBias = ExposureCompensationEV;
 

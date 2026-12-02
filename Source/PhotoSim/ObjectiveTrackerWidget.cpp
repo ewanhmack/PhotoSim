@@ -2,11 +2,17 @@
 
 #include "ObjectiveTrackerWidget.h"
 #include "PhotoSubjectComponent.h"
+#include "PhotoSimGameState.h"
 #include "WidgetHelpers.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Styling/CoreStyle.h"
+
+namespace
+{
+	constexpr float LowTimeWarningSeconds = 30.f;
+}
 
 void UObjectiveTrackerWidget::SetSubjects(const TArray<TObjectPtr<UPhotoSubjectComponent>>& InSubjects)
 {
@@ -45,9 +51,40 @@ FSlateColor UObjectiveTrackerWidget::GetObjectiveRowColor(TWeakObjectPtr<UPhotoS
 	return FSlateColor(FLinearColor(1.f, 1.f, 1.f, 0.85f));
 }
 
+FText UObjectiveTrackerWidget::GetTimerText() const
+{
+	const APhotoSimGameState* PhotoGameState = GetWorld() ? GetWorld()->GetGameState<APhotoSimGameState>() : nullptr;
+	if (PhotoGameState == nullptr)
+	{
+		return FText::GetEmpty();
+	}
+	const int32 WholeSeconds = FMath::Max(0, FMath::CeilToInt(PhotoGameState->TimeRemainingSeconds));
+	return FText::FromString(FString::Printf(TEXT("%d:%02d"), WholeSeconds / 60, WholeSeconds % 60));
+}
+
+FSlateColor UObjectiveTrackerWidget::GetTimerColor() const
+{
+	const APhotoSimGameState* PhotoGameState = GetWorld() ? GetWorld()->GetGameState<APhotoSimGameState>() : nullptr;
+	if (PhotoGameState != nullptr && PhotoGameState->TimeRemainingSeconds <= LowTimeWarningSeconds)
+	{
+		return FSlateColor(FLinearColor(0.95f, 0.25f, 0.2f));
+	}
+	return FSlateColor(FLinearColor(1.f, 1.f, 1.f, 0.85f));
+}
+
 TSharedRef<SWidget> UObjectiveTrackerWidget::RebuildWidget()
 {
 	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+
+	Rows->AddSlot()
+		.AutoHeight()
+		.Padding(0.f, 0.f, 0.f, 10.f)
+		[
+			SNew(STextBlock)
+			.Text_UObject(this, &UObjectiveTrackerWidget::GetTimerText)
+			.ColorAndOpacity_UObject(this, &UObjectiveTrackerWidget::GetTimerColor)
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 22))
+		];
 
 	Rows->AddSlot()
 		.AutoHeight()
@@ -71,7 +108,7 @@ TSharedRef<SWidget> UObjectiveTrackerWidget::RebuildWidget()
 
 	return SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.55f))
+		.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.f))
 		.Padding(FMargin(16.f, 12.f))
 		[
 			Rows

@@ -45,6 +45,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Camera|Readout")
 	FText GetExposureModeText() const;
 
+	/** "Shot 7/36" for a film body; empty for digital (which has no shot limit) */
+	UFUNCTION(BlueprintPure, Category = "Camera|Readout")
+	FText GetFilmShotCounterText() const;
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -53,6 +57,9 @@ private:
 	TSharedRef<SWidget> MakeRuleOfThirdsGrid() const;
 	TSharedRef<SWidget> MakeExposureReadout() const;
 	TSharedRef<SWidget> MakeFocusBar() const;
+
+	/** Hidden for a digital body, which has no shot limit */
+	EVisibility GetFilmShotCounterVisibility() const;
 
 	/** Rule-of-thirds grid + corner AF brackets + centre reticle */
 	TSharedRef<SWidget> MakeFramingGuides() const;

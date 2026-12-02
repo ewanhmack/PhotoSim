@@ -31,5 +31,10 @@ private:
 	FText GetObjectiveRowText(TWeakObjectPtr<UPhotoSubjectComponent> Subject) const;
 	FSlateColor GetObjectiveRowColor(TWeakObjectPtr<UPhotoSubjectComponent> Subject) const;
 
+	/** Reads APhotoSimGameState::TimeRemainingSeconds live and formats it as M:SS */
+	FText GetTimerText() const;
+	/** Red once under LowTimeWarningSeconds, white otherwise */
+	FSlateColor GetTimerColor() const;
+
 	TArray<TWeakObjectPtr<UPhotoSubjectComponent>> Subjects;
 };

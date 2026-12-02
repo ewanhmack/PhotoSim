@@ -4,6 +4,7 @@
 #include "LensGridInventoryComponent.h"
 #include "LensPickup.h"
 #include "PhotoSimCharacter.h"
+#include "TP_CameraComponent.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBox.h"
@@ -43,9 +44,13 @@ FGuid ULensGridInventoryWidget::GetLensAt(int32 X, int32 Y) const
 			continue;
 		}
 
-		if (X >= LensX && X < LensX + Definition->GridWidth && Y >= LensY && Y < LensY + Definition->GridHeight)
+		const int32 Rotation = LensInventory->GetGridRotation(Id);
+		for (const FIntPoint& Cell : ULensGridInventoryComponent::RotateShape(Definition->ShapeCells, Rotation))
 		{
-			return Id;
+			if (LensX + Cell.X == X && LensY + Cell.Y == Y)
+			{
+				return Id;
+			}
 		}
 	}
 
@@ -70,18 +75,99 @@ bool ULensGridInventoryWidget::IsAnchorCell(int32 X, int32 Y, FGuid& OutLensId) 
 	return false;
 }
 
+bool ULensGridInventoryWidget::TryGetHoveredGridCell(int32& OutX, int32& OutY) const
+{
+	for (int32 Index = 0; Index < GridCellBorders.Num(); ++Index)
+	{
+		if (GridCellBorders[Index].IsValid() && GridCellBorders[Index]->IsHovered())
+		{
+			OutX = Index % ULensGridInventoryComponent::GridWidth;
+			OutY = Index / ULensGridInventoryComponent::GridWidth;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ULensGridInventoryWidget::IsPlacementPreviewCell(int32 X, int32 Y, int32 HoverX, int32 HoverY) const
+{
+	if (!LensInventory.IsValid())
+	{
+		return false;
+	}
+	const FLensDefinition* Definition = LensInventory->FindDefinition(CarriedLensId);
+	if (Definition == nullptr)
+	{
+		return false;
+	}
+
+	for (const FIntPoint& Cell : ULensGridInventoryComponent::RotateShape(Definition->ShapeCells, CarriedLensRotation))
+	{
+		if (HoverX + Cell.X == X && HoverY + Cell.Y == Y)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+namespace
+{
+	/** A distinct, consistent colour per lens (hashed from its Guid) rather than one uniform brown
+	 * for every lens - without this, two different lenses sitting edge to edge in the grid read as
+	 * one undifferentiated blob of colour instead of two separate pieces. */
+	FLinearColor ColorForLens(const FGuid& LensId)
+	{
+		const uint8 Hue = static_cast<uint8>(GetTypeHash(LensId) % 256);
+		return FLinearColor::MakeFromHSV8(Hue, 130, 220);
+	}
+}
+
 FSlateColor ULensGridInventoryWidget::GetCellColor(int32 X, int32 Y) const
 {
+	int32 HoverX, HoverY;
+	if (CarriedLensId.IsValid() && TryGetHoveredGridCell(HoverX, HoverY) && IsPlacementPreviewCell(X, Y, HoverX, HoverY))
+	{
+		const bool bFits = LensInventory.IsValid() && LensInventory->CanPlaceShapeAt(CarriedLensId, HoverX, HoverY, CarriedLensRotation);
+		return FSlateColor(bFits ? FLinearColor(0.3f, 0.8f, 0.35f, 0.6f) : FLinearColor(0.85f, 0.22f, 0.2f, 0.6f));
+	}
+
 	FGuid AnchorId;
 	if (IsAnchorCell(X, Y, AnchorId))
 	{
-		return FSlateColor(FLinearColor(0.45f, 0.32f, 0.16f, 0.75f));
+		FLinearColor Color = ColorForLens(AnchorId);
+		Color.A = 0.85f;
+		return FSlateColor(Color);
 	}
-	if (GetLensAt(X, Y).IsValid())
+	const FGuid BodyLensId = GetLensAt(X, Y);
+	if (BodyLensId.IsValid())
 	{
-		return FSlateColor(FLinearColor(0.45f, 0.32f, 0.16f, 0.5f));
+		FLinearColor Color = ColorForLens(BodyLensId);
+		Color.A = 0.6f;
+		return FSlateColor(Color);
 	}
 	return FSlateColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
+}
+
+EVisibility ULensGridInventoryWidget::GetCellEdgeVisibility(int32 X, int32 Y, int32 EdgeDirection) const
+{
+	const FGuid ThisLens = GetLensAt(X, Y);
+	if (!ThisLens.IsValid())
+	{
+		return EVisibility::Collapsed;
+	}
+
+	int32 NeighborX = X;
+	int32 NeighborY = Y;
+	switch (EdgeDirection)
+	{
+	case 0: NeighborY -= 1; break; // Top
+	case 1: NeighborY += 1; break; // Bottom
+	case 2: NeighborX -= 1; break; // Left
+	default: NeighborX += 1; break; // Right
+	}
+
+	return GetLensAt(NeighborX, NeighborY) != ThisLens ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
 }
 
 FText ULensGridInventoryWidget::GetCellLabel(int32 X, int32 Y) const
@@ -126,6 +212,30 @@ FText ULensGridInventoryWidget::GetHotbarSlotLabel(int32 SlotIndex) const
 	return Definition != nullptr ? MakeShortLabel(*Definition) : FText::FromString(FString::Printf(TEXT("%d"), SlotIndex + 1));
 }
 
+UTP_CameraComponent* ULensGridInventoryWidget::GetEquippedCamera() const
+{
+	if (!OwningCharacter.IsValid())
+	{
+		return nullptr;
+	}
+	UTP_CameraComponent* Found = nullptr;
+	OwningCharacter->GetInstanceComponents().FindItemByClass<UTP_CameraComponent>(&Found);
+	return Found;
+}
+
+FText ULensGridInventoryWidget::GetCurrentCameraText() const
+{
+	UTP_CameraComponent* Camera = GetEquippedCamera();
+	if (Camera == nullptr)
+	{
+		return FText::FromString(TEXT("No camera equipped"));
+	}
+
+	const FCameraBodyDefinition& Body = Camera->CurrentBodyDefinition;
+	const TCHAR* MediumText = Body.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital");
+	return FText::FromString(FString::Printf(TEXT("%s\n%s - %.1fkg"), *Body.Name.ToString(), MediumText, Body.WeightKG));
+}
+
 FText ULensGridInventoryWidget::MakeShortLabel(const FLensDefinition& Lens) const
 {
 	if (Lens.IsPrime())
@@ -162,6 +272,7 @@ void ULensGridInventoryWidget::TryPickUp(const FGuid& LensId)
 	if (!CarriedLensId.IsValid() && LensId.IsValid())
 	{
 		CarriedLensId = LensId;
+		CarriedLensRotation = 0;
 	}
 }
 
@@ -175,6 +286,7 @@ void ULensGridInventoryWidget::DropCarriedLensIntoWorld()
 	FLensDefinition RemovedDefinition;
 	const bool bRemoved = LensInventory->RemoveLens(CarriedLensId, RemovedDefinition);
 	CarriedLensId = FGuid();
+	CarriedLensRotation = 0;
 
 	if (!bRemoved || !OwningCharacter.IsValid())
 	{
@@ -203,9 +315,10 @@ FReply ULensGridInventoryWidget::HandleCellClicked(const FGeometry& Geometry, co
 
 	if (CarriedLensId.IsValid())
 	{
-		if (LensInventory->MoveLensToGrid(CarriedLensId, X, Y))
+		if (LensInventory->MoveLensToGrid(CarriedLensId, X, Y, CarriedLensRotation))
 		{
 			CarriedLensId = FGuid();
+			CarriedLensRotation = 0;
 		}
 		// Failed placement (e.g. overlaps another lens) keeps carrying so the player can try elsewhere.
 		return FReply::Handled();
@@ -227,6 +340,7 @@ FReply ULensGridInventoryWidget::HandleHotbarSlotClicked(const FGeometry& Geomet
 		if (LensInventory->MoveLensToHotbar(CarriedLensId, SlotIndex))
 		{
 			CarriedLensId = FGuid();
+			CarriedLensRotation = 0;
 		}
 		return FReply::Handled();
 	}
@@ -252,14 +366,48 @@ FReply ULensGridInventoryWidget::NativeOnMouseMove(const FGeometry& InGeometry, 
 	return Super::NativeOnMouseMove(InGeometry, InMouseEvent);
 }
 
+FReply ULensGridInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	// Right-click rotates the carried lens from anywhere in the panel - cells/slots only react to
+	// left-click (see HandleCellClicked etc.), so an unhandled right-click bubbles up to here.
+	if (CarriedLensId.IsValid() && InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
+	{
+		CarriedLensRotation = (CarriedLensRotation + 1) % 4;
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
 EVisibility ULensGridInventoryWidget::GetDraggedPreviewVisibility() const
 {
 	return CarriedLensId.IsValid() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
 }
 
-FText ULensGridInventoryWidget::GetDraggedPreviewText() const
+EVisibility ULensGridInventoryWidget::GetPreviewCellVisibility(int32 X, int32 Y) const
 {
 	if (!LensInventory.IsValid())
+	{
+		return EVisibility::Collapsed;
+	}
+	const FLensDefinition* Definition = LensInventory->FindDefinition(CarriedLensId);
+	if (Definition == nullptr)
+	{
+		return EVisibility::Collapsed;
+	}
+
+	for (const FIntPoint& Cell : ULensGridInventoryComponent::RotateShape(Definition->ShapeCells, CarriedLensRotation))
+	{
+		if (Cell.X == X && Cell.Y == Y)
+		{
+			return EVisibility::HitTestInvisible;
+		}
+	}
+	return EVisibility::Collapsed;
+}
+
+FText ULensGridInventoryWidget::GetPreviewCellLabel(int32 X, int32 Y) const
+{
+	if (X != 0 || Y != 0 || !LensInventory.IsValid())
 	{
 		return FText::GetEmpty();
 	}
@@ -269,77 +417,137 @@ FText ULensGridInventoryWidget::GetDraggedPreviewText() const
 
 FMargin ULensGridInventoryWidget::GetDraggedPreviewOffset() const
 {
-	// The slot's default Alignment (0.5, 0.5) centres its content on this offset point for us -
-	// no manual half-width/half-height math needed here.
-	return FMargin(CursorPosition.X, CursorPosition.Y, 0.f, 0.f);
-}
-
-FOptionalSize ULensGridInventoryWidget::GetDraggedPreviewWidth() const
-{
-	const FLensDefinition* Definition = LensInventory.IsValid() ? LensInventory->FindDefinition(CarriedLensId) : nullptr;
-	return Definition != nullptr ? CellSize * Definition->GridWidth : CellSize;
-}
-
-FOptionalSize ULensGridInventoryWidget::GetDraggedPreviewHeight() const
-{
-	const FLensDefinition* Definition = LensInventory.IsValid() ? LensInventory->FindDefinition(CarriedLensId) : nullptr;
-	return Definition != nullptr ? CellSize * Definition->GridHeight : CellSize;
+	// Anchors the shape's (0,0) cell under the cursor (with a half-cell nudge so the cursor feels
+	// "inside" that cell) rather than centering the whole fixed-size preview box on it - otherwise
+	// a small shape would visibly drift away from the cursor depending on where it sits within the
+	// MaxPreviewDim bounding box.
+	return FMargin(CursorPosition.X - CellSize * 0.5f, CursorPosition.Y - CellSize * 0.5f, 0.f, 0.f);
 }
 
 TSharedRef<SWidget> ULensGridInventoryWidget::MakeDraggedPreview()
 {
+	TSharedRef<SGridPanel> Grid = SNew(SGridPanel);
+	for (int32 Y = 0; Y < MaxPreviewDim; ++Y)
+	{
+		for (int32 X = 0; X < MaxPreviewDim; ++X)
+		{
+			Grid->AddSlot(X, Y)
+			[
+				SNew(SBox)
+				.WidthOverride(CellSize)
+				.HeightOverride(CellSize)
+				.Visibility_UObject(this, &ULensGridInventoryWidget::GetPreviewCellVisibility, X, Y)
+				[
+					SNew(SBorder)
+					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+					.BorderBackgroundColor(FLinearColor(0.9f, 0.7f, 0.2f, 0.75f))
+					.Padding(FMargin(1.f))
+					.HAlign(HAlign_Center)
+					.VAlign(VAlign_Center)
+					[
+						SNew(STextBlock)
+						.Text_UObject(this, &ULensGridInventoryWidget::GetPreviewCellLabel, X, Y)
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 9))
+						.ColorAndOpacity(FLinearColor::White)
+						.Justification(ETextJustify::Center)
+					]
+				]
+			];
+		}
+	}
+
 	return SNew(SBox)
-		.WidthOverride_UObject(this, &ULensGridInventoryWidget::GetDraggedPreviewWidth)
-		.HeightOverride_UObject(this, &ULensGridInventoryWidget::GetDraggedPreviewHeight)
 		.Visibility_UObject(this, &ULensGridInventoryWidget::GetDraggedPreviewVisibility)
 		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(0.9f, 0.7f, 0.2f, 0.7f))
-			.Padding(FMargin(1.f))
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
-			[
-				SNew(STextBlock)
-				.Text_UObject(this, &ULensGridInventoryWidget::GetDraggedPreviewText)
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 9))
-				.ColorAndOpacity(FLinearColor::White)
-				.Justification(ETextJustify::Center)
-			]
+			Grid
 		];
 }
 
 TSharedRef<SWidget> ULensGridInventoryWidget::MakeGridCell(int32 X, int32 Y)
 {
-	return SNew(SBox)
+	// Cells of the same lens butt up against each other with no gap - this outline is drawn only
+	// on whichever of a cell's 4 sides actually borders empty space, the grid edge, or a different
+	// lens (see GetCellEdgeVisibility), so a multi-cell lens reads as one outlined piece rather
+	// than a grid of individually-outlined squares.
+	constexpr float EdgeThickness = 2.f;
+	const FLinearColor OutlineColor(0.03f, 0.03f, 0.03f, 0.9f);
+
+	TSharedPtr<SBorder> CellBorder;
+	TSharedRef<SWidget> Cell = SNew(SBox)
 		.WidthOverride(CellSize)
 		.HeightOverride(CellSize)
 		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor_UObject(this, &ULensGridInventoryWidget::GetCellColor, X, Y)
-			.OnMouseButtonDown(FPointerEventHandler::CreateUObject(this, &ULensGridInventoryWidget::HandleCellClicked, X, Y))
-			.ToolTipText_UObject(this, &ULensGridInventoryWidget::GetCellTooltip, X, Y)
-			// Without this, a label wider than the cell (a 2-3 digit focal length still doesn't
-			// always fit a CellSize-px cell) paints past its own border into neighbouring cells
-			// instead of being cut off - exactly what showed up as one unbroken strip of text
-			// across the top of the grid.
-			.Clipping(EWidgetClipping::ClipToBounds)
-			.Padding(FMargin(1.f))
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
+			SNew(SOverlay)
+
+			+ SOverlay::Slot()
 			[
-				SNew(STextBlock)
-				.Text_UObject(this, &ULensGridInventoryWidget::GetCellLabel, X, Y)
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 8))
-				.ColorAndOpacity(FLinearColor::White)
-				.Justification(ETextJustify::Center)
+				SAssignNew(CellBorder, SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor_UObject(this, &ULensGridInventoryWidget::GetCellColor, X, Y)
+				.OnMouseButtonDown(FPointerEventHandler::CreateUObject(this, &ULensGridInventoryWidget::HandleCellClicked, X, Y))
+				.ToolTipText_UObject(this, &ULensGridInventoryWidget::GetCellTooltip, X, Y)
+				// Without this, a label wider than the cell (a 2-3 digit focal length still
+				// doesn't always fit a CellSize-px cell) paints past its own border into
+				// neighbouring cells instead of being cut off - exactly what showed up as one
+				// unbroken strip of text across the top of the grid.
+				.Clipping(EWidgetClipping::ClipToBounds)
+				.Padding(FMargin(1.f))
+				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text_UObject(this, &ULensGridInventoryWidget::GetCellLabel, X, Y)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 8))
+					.ColorAndOpacity(FLinearColor::White)
+					.Justification(ETextJustify::Center)
+				]
+			]
+
+			+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Top)
+			[
+				SNew(SBox).HeightOverride(EdgeThickness)
+				.Visibility_UObject(this, &ULensGridInventoryWidget::GetCellEdgeVisibility, X, Y, 0)
+				[
+					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(OutlineColor)
+				]
+			]
+
+			+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom)
+			[
+				SNew(SBox).HeightOverride(EdgeThickness)
+				.Visibility_UObject(this, &ULensGridInventoryWidget::GetCellEdgeVisibility, X, Y, 1)
+				[
+					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(OutlineColor)
+				]
+			]
+
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill)
+			[
+				SNew(SBox).WidthOverride(EdgeThickness)
+				.Visibility_UObject(this, &ULensGridInventoryWidget::GetCellEdgeVisibility, X, Y, 2)
+				[
+					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(OutlineColor)
+				]
+			]
+
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Fill)
+			[
+				SNew(SBox).WidthOverride(EdgeThickness)
+				.Visibility_UObject(this, &ULensGridInventoryWidget::GetCellEdgeVisibility, X, Y, 3)
+				[
+					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(OutlineColor)
+				]
 			]
 		];
+
+	GridCellBorders[Y * ULensGridInventoryComponent::GridWidth + X] = CellBorder;
+	return Cell;
 }
 
 TSharedRef<SWidget> ULensGridInventoryWidget::MakeGrid()
 {
+	GridCellBorders.SetNum(ULensGridInventoryComponent::GridWidth * ULensGridInventoryComponent::GridHeight);
+
 	TSharedRef<SGridPanel> Grid = SNew(SGridPanel);
 	for (int32 Y = 0; Y < ULensGridInventoryComponent::GridHeight; ++Y)
 	{
@@ -360,11 +568,11 @@ TSharedRef<SWidget> ULensGridInventoryWidget::MakeGrid()
 		];
 }
 
-TSharedRef<SWidget> ULensGridInventoryWidget::MakeHotbarSlot(int32 SlotIndex)
+TSharedRef<SWidget> ULensGridInventoryWidget::MakeHotbarSlot(int32 SlotIndex, float SlotSize)
 {
 	return SNew(SBox)
-		.WidthOverride(HotbarSlotSize)
-		.HeightOverride(HotbarSlotSize)
+		.WidthOverride(SlotSize)
+		.HeightOverride(SlotSize)
 		[
 			SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -386,17 +594,69 @@ TSharedRef<SWidget> ULensGridInventoryWidget::MakeHotbarSlot(int32 SlotIndex)
 
 TSharedRef<SWidget> ULensGridInventoryWidget::MakeHotbar()
 {
-	TSharedRef<SHorizontalBox> Hotbar = SNew(SHorizontalBox);
-	for (int32 SlotIndex = 0; SlotIndex < ULensGridInventoryComponent::NumHotbarSlots; ++SlotIndex)
+	// Slot 0 is "Current Lens" - the equip point UTP_CameraComponent actually reads from - shown
+	// larger and labelled; slots 1-2 are smaller quick-switch favorites beside it (what the gamepad
+	// D-pad cycle moves between).
+	TSharedRef<SVerticalBox> CurrentLens = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 4.f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("CURRENT LENS")))
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+			.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.7f))
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			MakeHotbarSlot(0, CurrentLensSlotSize)
+		];
+
+	TSharedRef<SHorizontalBox> Favorites = SNew(SHorizontalBox);
+	for (int32 SlotIndex = 1; SlotIndex < ULensGridInventoryComponent::NumHotbarSlots; ++SlotIndex)
 	{
-		Hotbar->AddSlot()
+		Favorites->AddSlot()
 			.AutoWidth()
 			.Padding(HotbarSlotPadding * 0.5f)
 			[
-				MakeHotbarSlot(SlotIndex)
+				MakeHotbarSlot(SlotIndex, FavoriteSlotSize)
 			];
 	}
-	return Hotbar;
+
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 20.f, 0.f)
+		[
+			CurrentLens
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
+		[
+			Favorites
+		];
+}
+
+TSharedRef<SWidget> ULensGridInventoryWidget::MakeCurrentCameraCard()
+{
+	return SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+		.Padding(FMargin(14.f, 8.f))
+		.HAlign(HAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 4.f)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(TEXT("CURRENT CAMERA")))
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+				.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.7f))
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text_UObject(this, &ULensGridInventoryWidget::GetCurrentCameraText)
+				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+				.ColorAndOpacity(FLinearColor::White)
+				.Justification(ETextJustify::Center)
+			]
+		];
 }
 
 TSharedRef<SWidget> ULensGridInventoryWidget::RebuildWidget()
@@ -419,7 +679,8 @@ TSharedRef<SWidget> ULensGridInventoryWidget::RebuildWidget()
 		[
 			SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			// Warm dark brown rather than flat black - closer to a game-inventory panel.
+			// Warm dark brown rather than flat black - closer to a game-inventory panel, and a
+			// canvas-and-leather photography backpack specifically.
 			.BorderBackgroundColor(FLinearColor(0.08f, 0.06f, 0.04f, 0.97f))
 			.Padding(FMargin(28.f))
 			[
@@ -428,7 +689,7 @@ TSharedRef<SWidget> ULensGridInventoryWidget::RebuildWidget()
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 4.f)
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("LENSES")))
+					.Text(FText::FromString(TEXT("BACKPACK")))
 					.Font(TitleFont)
 					.ColorAndOpacity(FLinearColor::White)
 				]
@@ -436,9 +697,14 @@ TSharedRef<SWidget> ULensGridInventoryWidget::RebuildWidget()
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 16.f)
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("Click to pick up, click again to place. Click outside the panel to drop it in the world.")))
+					.Text(FText::FromString(TEXT("Click to pick up, click again to place, right-click to rotate. Click outside the panel to drop it in the world.")))
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
 					.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.55f))
+				]
+
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 16.f)
+				[
+					MakeCurrentCameraCard()
 				]
 
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 16.f)
@@ -471,6 +737,7 @@ TSharedRef<SWidget> ULensGridInventoryWidget::RebuildWidget()
 		+ SConstraintCanvas::Slot()
 		.AutoSize(true)
 		.Anchors(FAnchors(0.f, 0.f))
+		.Alignment(FVector2D(0.f, 0.f))
 		.Offset_UObject(this, &ULensGridInventoryWidget::GetDraggedPreviewOffset)
 		[
 			MakeDraggedPreview()
