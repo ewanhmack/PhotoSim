@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -20,11 +18,6 @@ enum class ECameraMediumType : uint8
 	Film
 };
 
-/**
- * A camera body's specs - sensor format, whether it shoots digital or film, and (for film)
- * how many shots a roll holds before it needs developing. Purely data, placed per-instance on
- * ACameraPickup rather than subclassed in C++, the same way FLensDefinition works for lenses.
- */
 USTRUCT(BlueprintType)
 struct FCameraBodyDefinition
 {
@@ -48,7 +41,6 @@ struct FCameraBodyDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera Body")
 	float WeightKG = 0.7f;
 
-	/** Set only when this body should override the default pickup mesh (e.g. the vintage film body). Left unset for digital variants that reuse SM_Camera. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera Body")
 	TSoftObjectPtr<UStaticMesh> OverrideMesh;
 };

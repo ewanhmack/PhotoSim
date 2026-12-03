@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -18,7 +16,6 @@ namespace
 		return Lens;
 	}
 
-	/** A plain Width x Height rectangle, for tests that don't care about irregular shapes specifically. */
 	TArray<FIntPoint> MakeRect(int32 Width, int32 Height)
 	{
 		TArray<FIntPoint> Cells;
@@ -78,7 +75,7 @@ void FLensGridInventorySpec::Define()
 
 		It("RotatesAnLShapeClockwiseAndRenormalizes", [this]()
 		{
-			// TelephotoHood: 2 wide at the top, narrowing to 1 wide - see ULensJSONImporter.
+
 			const TArray<FIntPoint> Hood = { FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(0, 2) };
 			const TArray<FIntPoint> Rotated = ULensGridInventoryComponent::RotateShape(Hood, 1);
 
@@ -141,20 +138,19 @@ void FLensGridInventorySpec::Define()
 		{
 			TArray<bool> Occupied;
 			Occupied.Init(false, 6 * 8);
-			Occupied[1 * 6 + 1] = true; // (X=1, Y=1)
+			Occupied[1 * 6 + 1] = true;
 			TestFalse(TEXT("A 2x2 footprint at (0,0) covers the occupied (1,1) cell"), ULensGridInventoryComponent::CanPlaceShape(0, 0, MakeRect(2, 2), 6, 8, Occupied));
 			TestTrue(TEXT("A 1x1 at (0,0) alone doesn't touch (1,1)"), ULensGridInventoryComponent::CanPlaceShape(0, 0, MakeRect(1, 1), 6, 8, Occupied));
 		});
 
 		It("OnlyChecksTheShapesActualCellsNotItsBoundingBox", [this]()
 		{
-			// TelephotoHood's bounding box is 2x3, but (1,1) and (1,2) aren't part of the shape -
-			// something else occupying just those cells shouldn't block it.
+
 			const TArray<FIntPoint> Hood = { FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(0, 2) };
 			TArray<bool> Occupied;
 			Occupied.Init(false, 6 * 8);
-			Occupied[1 * 6 + 1] = true; // (1,1) - inside the bounding box, outside the shape
-			Occupied[2 * 6 + 1] = true; // (1,2) - inside the bounding box, outside the shape
+			Occupied[1 * 6 + 1] = true;
+			Occupied[2 * 6 + 1] = true;
 			TestTrue(TEXT("Fits despite both bounding-box-only cells being occupied"), ULensGridInventoryComponent::CanPlaceShape(0, 0, Hood, 6, 8, Occupied));
 		});
 	});
@@ -176,7 +172,7 @@ void FLensGridInventorySpec::Define()
 		{
 			TArray<bool> Occupied;
 			Occupied.Init(false, 6 * 8);
-			Occupied[0] = true; // (0,0)
+			Occupied[0] = true;
 			int32 X, Y, Rotation;
 			TestTrue(TEXT("Still finds a slot"), ULensGridInventoryComponent::FindFirstFreeSlotForShape(MakeRect(1, 1), 6, 8, Occupied, X, Y, Rotation));
 			TestEqual(TEXT("Next cell along the row"), X, 1);
@@ -186,15 +182,14 @@ void FLensGridInventorySpec::Define()
 		It("ReturnsFalseWhenNothingFitsInAnyRotation", [this]()
 		{
 			TArray<bool> Occupied;
-			Occupied.Init(true, 2 * 2); // every cell of a 2x2 grid occupied
+			Occupied.Init(true, 2 * 2);
 			int32 X, Y, Rotation;
 			TestFalse(TEXT("No room anywhere"), ULensGridInventoryComponent::FindFirstFreeSlotForShape(MakeRect(1, 1), 2, 2, Occupied, X, Y, Rotation));
 		});
 
 		It("FindsARotationThatFitsWhenTheUnrotatedShapeDoesnt", [this]()
 		{
-			// A 1x3 bar doesn't fit in a 2-tall grid upright, but does lying down (3x1) after one
-			// 90 degree rotation.
+
 			TArray<bool> Occupied;
 			Occupied.Init(false, 3 * 2);
 			int32 X, Y, Rotation;
@@ -232,7 +227,7 @@ void FLensGridInventorySpec::Define()
 
 		It("RemoveLensFreesItsCellsForReuse", [this]()
 		{
-			const FGuid FirstId = Inventory->AddLens(MakeLens(MakeRect(ULensGridInventoryComponent::GridWidth, ULensGridInventoryComponent::GridHeight))); // fills the entire grid
+			const FGuid FirstId = Inventory->AddLens(MakeLens(MakeRect(ULensGridInventoryComponent::GridWidth, ULensGridInventoryComponent::GridHeight)));
 			FLensDefinition Removed;
 			TestTrue(TEXT("Removes successfully"), Inventory->RemoveLens(FirstId, Removed));
 
@@ -341,8 +336,7 @@ void FLensGridInventorySpec::Define()
 
 		It("AddLensAutoRotatesWhenOnlyARotatedOrientationFits", [this]()
 		{
-			// Leave a single 1-wide, 3-tall gap down the right edge of the grid, then try to add a
-			// lens shaped 3 wide x 1 tall - it only fits there rotated upright.
+
 			Inventory->AddLens(MakeLens(MakeRect(ULensGridInventoryComponent::GridWidth - 1, ULensGridInventoryComponent::GridHeight)));
 			const FGuid Id = Inventory->AddLens(MakeLens(MakeRect(3, 1)));
 			TestTrue(TEXT("Fits once auto-rotated"), Id.IsValid());
@@ -368,4 +362,4 @@ void FLensGridInventorySpec::Define()
 	});
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+#endif

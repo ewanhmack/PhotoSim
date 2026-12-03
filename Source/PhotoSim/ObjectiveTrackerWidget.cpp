@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "ObjectiveTrackerWidget.h"
 #include "PhotoSubjectComponent.h"
 #include "PhotoSimGameState.h"
@@ -38,7 +36,7 @@ FText UObjectiveTrackerWidget::GetObjectiveRowText(TWeakObjectPtr<UPhotoSubjectC
 		return FText::GetEmpty();
 	}
 
-	const TCHAR* Bullet = Subject->bIsCaptured ? TEXT("✓") : TEXT("○"); // checkmark / open circle
+	const TCHAR* Bullet = Subject->bIsCaptured ? TEXT("✓") : TEXT("○");
 	return FText::FromString(FString::Printf(TEXT("%s  %s"), Bullet, *Subject->DisplayName.ToString()));
 }
 

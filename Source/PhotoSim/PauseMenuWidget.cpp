@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PauseMenuWidget.h"
 #include "PhotoLibrarySubsystem.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,7 +20,7 @@
 
 namespace
 {
-	// The main photo gets this much room before it's scaled down to fit (see ComputeAspectFitSize).
+
 	const FVector2D MaxPhotoSize(720.f, 440.f);
 }
 
@@ -74,7 +72,6 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 	TSharedRef<SVerticalBox> GalleryPlaybackPage =
 		SNew(SVerticalBox)
 
-		// Header: back button, title, and a running "N / total" counter like a camera's frame count.
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 		[
 			SNew(SHorizontalBox)
@@ -99,7 +96,6 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 			]
 		]
 
-		// The photo itself, full size, with the shot's camera settings overlaid like an LCD readout.
 		+ SVerticalBox::Slot().FillHeight(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
 			SNew(SOverlay)
@@ -137,7 +133,6 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 			]
 		]
 
-		// Filmstrip: a horizontal strip of every shot, click one to jump to it, Prev/Next either side.
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
 		[
 			SNew(SHorizontalBox)
@@ -158,7 +153,6 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 			[ MakeMenuButton(TEXT(">"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnNextClicked)) ]
 		]
 
-		// Actions on the currently shown photo.
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f).HAlign(HAlign_Center)
 		[
 			SNew(SHorizontalBox)
@@ -206,7 +200,6 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 
 	return SNew(SOverlay)
 
-		// Full-screen dark scrim behind the menu panel
 		+ SOverlay::Slot()
 		[
 			MakeFlatColorBox(FLinearColor(0.f, 0.f, 0.f, 0.65f))
@@ -312,7 +305,6 @@ void UPauseMenuWidget::StepPhoto(int32 Direction)
 		return;
 	}
 
-	// Wraps both ways (Prev from the first shot lands on the last, Next from the last wraps to the first).
 	CurrentPhotoIndex = ((CurrentPhotoIndex + Direction) % Num + Num) % Num;
 	bConfirmingDelete = false;
 }
@@ -403,7 +395,7 @@ FReply UPauseMenuWidget::OnResumeClicked()
 
 FReply UPauseMenuWidget::OnGalleryClicked()
 {
-	// Opens on the most recent shot, like pressing the review button on a real camera.
+
 	if (UPhotoLibrarySubsystem* Library = GetPhotoLibrary())
 	{
 		CurrentPhotoIndex = Library->GetPhotos().Num() - 1;
@@ -473,7 +465,6 @@ FReply UPauseMenuWidget::OnDeleteClicked()
 		return FReply::Handled();
 	}
 
-	// First click arms it, second click (while still armed) actually deletes - see bConfirmingDelete.
 	if (!bConfirmingDelete)
 	{
 		bConfirmingDelete = true;

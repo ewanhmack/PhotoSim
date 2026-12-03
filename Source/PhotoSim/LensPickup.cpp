@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "LensPickup.h"
 #include "LensGridInventoryComponent.h"
 #include "TP_PickUpComponent.h"
@@ -15,11 +13,6 @@ ALensPickup::ALensPickup()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 
-	// Every lens uses this same imported model - no per-lens meshes exist yet - distinguished
-	// visually by ApplyVisuals()'s focal-length-driven scale instead. Rotation is left at identity
-	// since the model's native orientation from Blender/OBJ isn't known here; nudge it in the
-	// editor if it doesn't read as lying along the forward axis, the same way ACameraPickup's own
-	// Body/Screen placement is flagged as a starting guess.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> LensMeshAsset(TEXT("/Game/PhotoSim/Meshes/Lens.Lens"));
 
 	LensMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LensMesh"));
@@ -68,8 +61,6 @@ void ALensPickup::ApplyVisuals()
 		}
 	}
 
-	// Driven by the long end of the zoom range (equal to the short end for a prime) - that's what
-	// dominates a real lens's physical length, telephoto zooms included.
 	const float LengthScale = ComputeLengthScaleForFocalLength(LensDefinition.MaxFocalLengthMM) * NativeMeshScaleCorrection;
 	LensMesh->SetRelativeScale3D(FVector(LengthScale));
 }
@@ -88,8 +79,6 @@ void ALensPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 		return;
 	}
 
-	// Lenses belong to the player, not any specific camera body, so this works with no camera
-	// equipped yet - picked-up lenses just sit in the bag until a camera's held to equip them onto.
 	if (LensInventory->AddLens(LensDefinition).IsValid())
 	{
 		PickupTrigger->ConsumePickup();

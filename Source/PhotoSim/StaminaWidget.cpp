@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "StaminaWidget.h"
 #include "PhotoSimCharacter.h"
 #include "StaminaComponent.h"

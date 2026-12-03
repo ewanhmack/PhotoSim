@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "LensGridInventoryComponent.h"
 #include "InventoryComponent.h"
 
@@ -42,8 +40,6 @@ TArray<FIntPoint> ULensGridInventoryComponent::RotateShape(const TArray<FIntPoin
 			MaxY = FMath::Max(MaxY, Cell.Y);
 		}
 
-		// Clockwise 90: (x,y) -> (MaxY - y, x). With the input already normalized to min (0,0),
-		// this lands the result normalized too - no separate re-offset pass needed.
 		for (FIntPoint& Cell : Result)
 		{
 			Cell = FIntPoint(MaxY - Cell.Y, Cell.X);
@@ -224,10 +220,7 @@ bool ULensGridInventoryComponent::MoveLensToHotbar(const FGuid& LensId, int32 Ho
 
 	if (DisplacedLensId.IsValid())
 	{
-		// Try to put the displaced lens back exactly where the mover came from, at whatever
-		// rotation it already had, if the mover came from the grid and the displaced lens's shape
-		// fits there too; otherwise the first free slot (any rotation); if neither works the
-		// displaced lens is left with no placement (still owned).
+
 		const int32 DisplacedRotation = GridRotations.FindRef(DisplacedLensId);
 		bool bPlaced = false;
 		if (bMoverWasInGrid && CanPlaceShapeAt(DisplacedLensId, MoverOldGridPosition.X, MoverOldGridPosition.Y, DisplacedRotation))

@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PhotoSimGameMode.h"
 #include "PhotoSimCharacter.h"
 #include "PhotoSimGameState.h"
@@ -11,7 +9,7 @@
 APhotoSimGameMode::APhotoSimGameMode()
 	: Super()
 {
-	// set default pawn class to our Blueprinted character
+
 	static ConstructorHelpers::FClassFinder<APawn> PlayerPawnClassFinder(TEXT("/Game/FirstPerson/Blueprints/BP_FirstPersonCharacter"));
 	DefaultPawnClass = PlayerPawnClassFinder.Class;
 

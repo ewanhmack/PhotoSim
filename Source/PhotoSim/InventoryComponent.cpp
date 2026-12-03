@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "InventoryComponent.h"
 
 void UInventoryComponent::RegisterWeight(UObject* Source, float WeightKG)

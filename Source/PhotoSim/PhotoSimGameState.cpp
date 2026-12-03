@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PhotoSimGameState.h"
 
 void APhotoSimGameState::InitRound(int32 InObjectivesTotal, float InTimeLimitSeconds)

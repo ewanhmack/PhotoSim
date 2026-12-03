@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "StartMenuWidget.h"
 #include "WidgetHelpers.h"
 #include "Widgets/SOverlay.h"

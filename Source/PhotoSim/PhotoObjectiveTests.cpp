@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -18,7 +16,6 @@ BEGIN_DEFINE_SPEC(FPhotoObjectiveSpec, "PhotoSim", EAutomationTestFlags_Applicat
 	UPhotoSubjectComponent* Subject = nullptr;
 	APhotoSimGameState* GameState = nullptr;
 
-	// See InventoryStaminaTests.cpp's own comment on this guard for why it's needed at all.
 	TUniquePtr<FScopedAllowAbstractClassAllocation> AbstractAllocationGuard;
 END_DEFINE_SPEC(FPhotoObjectiveSpec)
 
@@ -136,7 +133,6 @@ void FPhotoObjectiveSpec::Define()
 		{
 			GameState->InitRound(0, 10.f);
 
-			// Nothing to capture - should sit in InProgress until the timer runs out, not win for free.
 			TestEqual(TEXT("Round state unaffected by InitRound alone"), GameState->RoundState, EPhotoSimRoundState::InProgress);
 
 			GameState->TickTimer(10.f);
@@ -258,4 +254,4 @@ void FPhotoObjectiveSpec::Define()
 	});
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+#endif

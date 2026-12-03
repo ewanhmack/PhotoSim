@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PhotoObjectiveArea.h"
 #include "PhotoSubjectComponent.h"
 #include "Components/BoxComponent.h"
@@ -12,8 +10,7 @@ APhotoObjectiveArea::APhotoObjectiveArea()
 	AreaVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("AreaVolume"));
 	RootComponent = AreaVolume;
 	AreaVolume->SetBoxExtent(FVector(150.f, 150.f, 100.f));
-	// TryCaptureFrom tests the volume by maths against a reported location, not by overlap events,
-	// so this never needs to physically interact with anything.
+
 	AreaVolume->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	PhotoSubject = CreateDefaultSubobject<UPhotoSubjectComponent>(TEXT("PhotoSubject"));

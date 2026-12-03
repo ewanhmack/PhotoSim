@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "EndOfRoundWidget.h"
 #include "WidgetHelpers.h"
 #include "Widgets/SOverlay.h"

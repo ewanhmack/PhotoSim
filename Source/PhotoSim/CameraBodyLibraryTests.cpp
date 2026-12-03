@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
@@ -27,11 +25,6 @@ namespace
 		return Metadata;
 	}
 
-	// UPhotoLibrarySubsystem is ClassWithin=GameInstance - constructing it with no Outer (or a
-	// non-GameInstance Outer) trips an ensure in UObjectGlobals and leaves the object invalid.
-	// A bare UGameInstance satisfies that constraint without needing the heavier Init() path,
-	// since these tests call the subsystem's own methods directly rather than going through
-	// GameInstance::GetSubsystem<T>() lookup.
 	UPhotoLibrarySubsystem* CreateTestPhotoLibrary()
 	{
 		UGameInstance* DummyGameInstance = NewObject<UGameInstance>();
@@ -101,7 +94,6 @@ bool FPhotoLibraryDevelopRollClearsPendingTest::RunTest(const FString& Parameter
 	int32 BroadcastCount = 0;
 	Library->OnPhotoLibraryChanged.AddLambda([&BroadcastCount]() { ++BroadcastCount; });
 
-	// Developing the same RollId again should now hit the unknown-roll path, not re-develop it.
 	Library->DevelopRoll(RollId);
 
 	TestEqual(TEXT("Photos should still only contain the one shot from the first develop"), Library->GetPhotos().Num(), 1);
@@ -220,4 +212,4 @@ bool FCameraBodyDefinitionDefaultMeshTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+#endif

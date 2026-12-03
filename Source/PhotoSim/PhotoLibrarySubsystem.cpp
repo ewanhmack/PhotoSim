@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PhotoLibrarySubsystem.h"
 #include "Engine/Texture2D.h"
 

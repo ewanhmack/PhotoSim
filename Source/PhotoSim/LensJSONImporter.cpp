@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "LensJSONImporter.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"

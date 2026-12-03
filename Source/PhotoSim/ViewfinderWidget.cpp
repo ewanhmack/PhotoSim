@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "ViewfinderWidget.h"
 #include "TP_CameraComponent.h"
 #include "Widgets/SOverlay.h"
@@ -13,7 +11,7 @@
 
 namespace
 {
-	/** An L-shaped corner bracket: a bar along the vertical edge, a bar along the horizontal edge. */
+
 	TSharedRef<SWidget> MakeCornerBracket(EHorizontalAlignment HAlign, EVerticalAlignment VAlign)
 	{
 		const float ArmLength = 34.f;
@@ -48,9 +46,6 @@ namespace
 			];
 	}
 
-	// How far past each edge of the screen the rotation mask extends (see MakeRotationMask) - needs
-	// to stay wide enough that rotating it by any realistic roll angle still leaves every screen
-	// corner covered by black rather than exposing the mask's own far edge.
 	constexpr float MaskExtent = 2000.f;
 }
 
@@ -63,11 +58,8 @@ void UViewfinderWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	// The geometry Slate hands this widget this tick is the one authoritative size for the frame
-	// and the mask's hole to agree on - see CachedViewportSize's comment.
 	CachedViewportSize = MyGeometry.GetLocalSize();
 
-	// Temporary diagnostic for the frame/mask mismatch bug - remove once that's closed.
 	if (GFrameCounter % 90 == 0)
 	{
 		const float Scale = GetFrameScale();
@@ -94,9 +86,6 @@ float UViewfinderWidget::GetFrameScale() const
 	const float W = CachedViewportSize.X;
 	const float H = CachedViewportSize.Y;
 
-	// The largest scale that keeps a screen-shaped WxH rectangle, rotated by RollDegrees, entirely
-	// within the WxH screen - the classic "largest rotated rectangle inscribed in a rectangle"
-	// problem. Whichever axis would overflow first (width or height) is the one that binds.
 	const float ScaleForWidth = W / (W * CosTheta + H * SinTheta);
 	const float ScaleForHeight = H / (H * CosTheta + W * SinTheta);
 	return FMath::Min(ScaleForWidth, ScaleForHeight);
@@ -127,8 +116,6 @@ TSharedRef<SWidget> UViewfinderWidget::MakeRuleOfThirdsGrid() const
 	const float LineThickness = 1.f;
 	const FLinearColor LineColor = FLinearColor(1.f, 1.f, 1.f, 0.35f);
 
-	// Two vertical lines dividing the frame into thirds; FillWidth(1.f) cells are always equal,
-	// so this lands exactly on the thirds at any resolution without measuring the viewport.
 	TSharedRef<SWidget> VerticalLines =
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f)
@@ -170,52 +157,27 @@ TSharedRef<SWidget> UViewfinderWidget::MakeRuleOfThirdsGrid() const
 
 FText UViewfinderWidget::GetFocalLengthText() const
 {
-	const float FocalLength = OwningCamera.IsValid() ? OwningCamera->GetFocalLengthMM() : 0.f;
-	return FText::FromString(FString::Printf(TEXT("%dmm"), FMath::RoundToInt(FocalLength)));
+	return OwningCamera.IsValid() ? OwningCamera->GetFocalLengthText() : FText::GetEmpty();
 }
 
 FText UViewfinderWidget::GetApertureText() const
 {
-	const float Aperture = OwningCamera.IsValid() ? OwningCamera->GetAperture() : 0.f;
-	return FText::FromString(FString::Printf(TEXT("f/%.1f"), Aperture));
+	return OwningCamera.IsValid() ? OwningCamera->GetApertureText() : FText::GetEmpty();
 }
 
 FText UViewfinderWidget::GetShutterSpeedText() const
 {
-	const float ShutterSpeed = OwningCamera.IsValid() ? OwningCamera->GetShutterSpeed() : 0.f;
-	return FText::FromString(FString::Printf(TEXT("1/%d"), FMath::RoundToInt(ShutterSpeed)));
+	return OwningCamera.IsValid() ? OwningCamera->GetShutterSpeedText() : FText::GetEmpty();
 }
 
 FText UViewfinderWidget::GetISOText() const
 {
-	const float ISO = OwningCamera.IsValid() ? OwningCamera->GetISO() : 0.f;
-	return FText::FromString(FString::Printf(TEXT("ISO %d"), FMath::RoundToInt(ISO)));
+	return OwningCamera.IsValid() ? OwningCamera->GetISOText() : FText::GetEmpty();
 }
 
 FText UViewfinderWidget::GetFocusDistanceText() const
 {
-	if (!OwningCamera.IsValid())
-	{
-		return FText::GetEmpty();
-	}
-
-	// The far limit isn't a real distance, it's "as far as the eye can see" - same as turning a
-	// real lens's focus ring all the way to its hard infinity stop.
-	if (OwningCamera->FocalDistance >= OwningCamera->MaxFocusDistance - 1.f)
-	{
-		return FText::FromString(TEXT("∞"));
-	}
-
-	const float Meters = OwningCamera->FocalDistance / 100.f;
-	if (Meters >= 1000.f)
-	{
-		return FText::FromString(FString::Printf(TEXT("%.1fkm"), Meters / 1000.f));
-	}
-	if (Meters >= 10.f)
-	{
-		return FText::FromString(FString::Printf(TEXT("%.0fm"), Meters));
-	}
-	return FText::FromString(FString::Printf(TEXT("%.1fm"), Meters));
+	return OwningCamera.IsValid() ? OwningCamera->GetFocusDistanceText() : FText::GetEmpty();
 }
 
 FText UViewfinderWidget::GetExposureModeText() const
@@ -225,16 +187,12 @@ FText UViewfinderWidget::GetExposureModeText() const
 
 FText UViewfinderWidget::GetFilmShotCounterText() const
 {
-	if (!OwningCamera.IsValid() || OwningCamera->CurrentBodyDefinition.MediumType != ECameraMediumType::Film)
-	{
-		return FText::GetEmpty();
-	}
-	return FText::FromString(FString::Printf(TEXT("Shot %d/%d"), OwningCamera->ShotsTakenOnRoll, OwningCamera->CurrentBodyDefinition.FilmRollCapacity));
+	return OwningCamera.IsValid() ? OwningCamera->GetFilmShotCounterText() : FText::GetEmpty();
 }
 
 EVisibility UViewfinderWidget::GetFilmShotCounterVisibility() const
 {
-	return (OwningCamera.IsValid() && OwningCamera->CurrentBodyDefinition.MediumType == ECameraMediumType::Film)
+	return (OwningCamera.IsValid() && OwningCamera->IsFilmBody())
 		? EVisibility::Visible : EVisibility::Collapsed;
 }
 
@@ -245,8 +203,6 @@ float UViewfinderWidget::GetFocusFraction() const
 		return 0.f;
 	}
 
-	// Log-scaled, like a real lens's focus distance markings, since near distances matter
-	// proportionally more than far ones - a linear scale would sit pinned near the far end always.
 	const float Min = FMath::Max(OwningCamera->MinFocusDistance, 1.f);
 	const float Max = FMath::Max(OwningCamera->MaxFocusDistance, Min + 1.f);
 	const float Current = FMath::Clamp(OwningCamera->FocalDistance, Min, Max);
@@ -351,19 +307,16 @@ TSharedRef<SWidget> UViewfinderWidget::MakeFramingGuides() const
 {
 	return SNew(SOverlay)
 
-		// Rule of thirds composition grid
 		+ SOverlay::Slot().Padding(FMargin(0.f, 24.f))
 		[
 			MakeRuleOfThirdsGrid()
 		]
 
-		// Corner AF brackets
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(28.f)[ MakeCornerBracket(HAlign_Left, VAlign_Top) ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(28.f)[ MakeCornerBracket(HAlign_Right, VAlign_Top) ]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(28.f)[ MakeCornerBracket(HAlign_Left, VAlign_Bottom) ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(28.f)[ MakeCornerBracket(HAlign_Right, VAlign_Bottom) ]
 
-		// Centre focus reticle
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
@@ -379,9 +332,7 @@ TSharedRef<SWidget> UViewfinderWidget::MakeFramingGuides() const
 
 TSharedRef<SWidget> UViewfinderWidget::MakeFrame() const
 {
-	// A thin outline, not a filled SBorder - SBorder's BorderBackgroundColor tints its whole
-	// interior (fine for the gallery, where a photo image covers it completely), which here would
-	// paint the entire frame opaque instead of leaving it transparent to the live scene behind it.
+
 	const float BorderThickness = 2.f;
 	const FLinearColor BorderColor = FLinearColor(1.f, 1.f, 1.f, 0.6f);
 
@@ -395,13 +346,7 @@ TSharedRef<SWidget> UViewfinderWidget::MakeFrame() const
 
 TSharedRef<SWidget> UViewfinderWidget::MakeRotationMask() const
 {
-	// A nine-patch: four MaskExtent-square black corners, four black edge bars filling the rest of
-	// each side, and a transparent centre the exact size of the (shrink-to-fit) frame. Built
-	// oversized - frame size plus MaskExtent on every side - and centred, so once this whole mask
-	// rotates with the frame (see RebuildWidget), its far edges still fall outside the screen -
-	// it's the explicit corner squares that actually guarantee no gap opens up at the screen's own
-	// corners, not the overlap between adjacent bars, which is why this needs four corners rather
-	// than just four bars.
+
 	auto MakeCorner = [] { return SNew(SBox).WidthOverride(MaskExtent).HeightOverride(MaskExtent)[ MakeFlatColorBox(FLinearColor::Black) ]; };
 
 	return SNew(SBox)
@@ -440,15 +385,6 @@ TSharedRef<SWidget> UViewfinderWidget::RebuildWidget()
 {
 	return SNew(SOverlay)
 
-		// The frame fills the screen at zero roll and rotates live by the camera's exact roll,
-		// rather than swapping between a fixed landscape/portrait shape - this is what makes it
-		// read as "the angle of the camera" instead of just two states, and TakePhoto rotates the
-		// captured image by the same angle so it matches. GetFrameScale shrinks it as the roll
-		// increases, so the rotated rectangle always stays fully on screen instead of its corners
-		// running off it. The mask and the frame are siblings sharing the exact same render
-		// transform, pivot and size (see GetFrameWidth/Height), so the mask's transparent window
-		// and the frame's border always land on the same rectangle - what the roll turns that
-		// rectangle away from reads as black instead of showing extra scene the photo won't capture.
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
@@ -473,7 +409,6 @@ TSharedRef<SWidget> UViewfinderWidget::RebuildWidget()
 			]
 		]
 
-		// Focal length readout
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Left)
 		.VAlign(VAlign_Bottom)
@@ -485,7 +420,6 @@ TSharedRef<SWidget> UViewfinderWidget::RebuildWidget()
 			.ColorAndOpacity(FLinearColor(0.1f, 1.f, 0.2f, 0.95f))
 		]
 
-		// Aperture / shutter speed / ISO readout - real, controllable values (hold Z/X/C + scroll)
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Right)
 		.VAlign(VAlign_Bottom)
@@ -494,7 +428,6 @@ TSharedRef<SWidget> UViewfinderWidget::RebuildWidget()
 			MakeExposureReadout()
 		]
 
-		// Focal range bar - shows current focus distance; autofocus unless holding F + scroll
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Bottom)

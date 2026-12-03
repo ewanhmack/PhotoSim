@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PatrolNPC.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -11,9 +9,6 @@ APatrolNPC::APatrolNPC()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	// Gives a spawned NPC a visible, animated body out of the box instead of an invisible capsule -
-	// the mannequin + locomotion AnimBP that already ship with the spruce forest pack. Override per
-	// instance in the Details panel if a different mesh is wanted.
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannequinMeshAsset(TEXT("/Game/PN_interactiveSpruceForest/UE4_Mannequin/Mannequin/Character/Mesh/SK_Mannequin.SK_Mannequin"));
 	if (MannequinMeshAsset.Succeeded())
 	{

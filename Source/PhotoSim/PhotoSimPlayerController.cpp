@@ -1,6 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
-
 #include "PhotoSimPlayerController.h"
 #include "PauseMenuWidget.h"
 #include "StaminaWidget.h"
@@ -24,9 +21,7 @@
 
 APhotoSimPlayerController::APhotoSimPlayerController()
 {
-	// Real assets (see /Game/PhotoSim/Input/), not created at runtime - see TP_CameraComponent's
-	// constructor comment for why: runtime-created UInputAction/UInputMappingContext instances
-	// destabilize editor systems that enumerate objects, regardless of when they're created.
+
 	static ConstructorHelpers::FObjectFinder<UInputAction> PauseActionAsset(TEXT("/Game/PhotoSim/Input/IA_Pause.IA_Pause"));
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> PauseMappingContextAsset(TEXT("/Game/PhotoSim/Input/IMC_Pause.IMC_Pause"));
 	PauseAction = PauseActionAsset.Object;
@@ -37,18 +32,16 @@ void APhotoSimPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// get the enhanced input subsystem
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
-		// add the mapping context so we get controls
+
 		Subsystem->AddMappingContext(InputMappingContext, 0);
 	}
 
 	TSubclassOf<UStaminaWidget> WidgetClass = StaminaWidgetClass;
 	if (WidgetClass == nullptr)
 	{
-		// No Blueprint child assigned - fall back to the base C++ class directly, since this
-		// widget needs no graph and works with zero manual Blueprint setup.
+
 		WidgetClass = UStaminaWidget::StaticClass();
 	}
 
@@ -77,7 +70,7 @@ void APhotoSimPlayerController::SetupInputComponent()
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
-		// High priority so Escape always reaches the pause toggle regardless of what else is held
+
 		Subsystem->AddMappingContext(PauseMappingContext, 10);
 	}
 

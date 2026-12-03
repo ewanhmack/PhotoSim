@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "CameraPickup.h"
 #include "TP_CameraComponent.h"
 #include "TP_PickUpComponent.h"
@@ -24,11 +22,6 @@ ACameraPickup::ACameraPickup()
 	PickupTrigger->SetRelativeLocation(FVector(0.f, 0.f, 5.f));
 
 	PickupTrigger->OnPickUp.AddDynamic(this, &ACameraPickup::HandlePickUp);
-
-	// The visual model: an imported mesh (its own material/texture come along with it) plus a
-	// small overlay quad for the live-view screen. Both are direct components of this actor
-	// (attached to CameraComponent so they move together with it) rather than nested inside
-	// CameraComponent, so a Blueprint made from this class inherits them reliably.
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CameraMeshAsset(TEXT("/Game/PhotoSim/Meshes/SM_Camera.SM_Camera"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshAsset(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -59,11 +52,6 @@ ACameraPickup::ACameraPickup()
 		Screen->SetMaterial(0, ScreenMaterialBase);
 	}
 
-	// Starting guesses only - the imported mesh's real dimensions/pivot aren't known here, so
-	// both of these will need a visual nudge in the editor once you can see the actual model.
-	// Body is left at identity (adjust its relative Location/Rotation/Scale in the Details panel
-	// to fit HipPose/ViewfinderPose properly). Screen is a small quad placeholder positioned
-	// roughly where a rear LCD would sit - drag it to match the real model's screen by eye.
 	Screen->SetRelativeLocation(FVector(-3.5f, 0.f, 0.f));
 	Screen->SetRelativeScale3D(FVector(0.02f, 0.05f, 0.04f));
 }
@@ -76,8 +64,7 @@ void ACameraPickup::BeginPlay()
 	{
 		if (UStaticMesh* const OverrideMesh = BodyDefinition.OverrideMesh.LoadSynchronous())
 		{
-			// Mesh only - never touches Body's Transform, so whatever Scale/Location/Rotation is
-			// hand-tuned on Body in the Blueprint editor is what actually shows up in-game.
+
 			Body->SetStaticMesh(OverrideMesh);
 		}
 	}
@@ -96,12 +83,6 @@ void ACameraPickup::DropEquippedCamera(APhotoSimCharacter* Character)
 	{
 		const FVector SpawnLocation = Character->GetActorLocation() + Character->GetActorForwardVector() * 100.f;
 
-		// Spawn the exact subclass the camera was picked up from (see SetEquippedPickupClass's
-		// own comment) rather than the generic base ACameraPickup - that carries over every
-		// per-body tuning (Body's mesh, HipPose/ViewfinderPose, RaiseInterpSpeed, BodyDefinition,
-		// the rig's own scale correction for an oversized mesh import, all of it) in one step.
-		// Copying each of those by hand here, one property at a time, is exactly how this kept
-		// resurfacing as a new symptom each time one more turned out to be body-specific too.
 		TSubclassOf<AActor> PickupClass = ExistingCamera->GetEquippedPickupClass();
 		if (PickupClass == nullptr)
 		{
@@ -110,16 +91,6 @@ void ACameraPickup::DropEquippedCamera(APhotoSimCharacter* Character)
 		World->SpawnActor<ACameraPickup>(PickupClass, SpawnLocation, FRotator::ZeroRotator);
 	}
 
-	// The Body/Screen mesh parts were handed off to the character alongside the camera component
-	// itself (see the Rename/AddInstanceComponent loop below) - they're scene-attached children of
-	// ExistingCamera, not owned by it, so they need clearing out here too or they're left behind
-	// as orphaned floating meshes. Copy the attach-children list first: destroying a component
-	// detaches it, which would otherwise mutate the array this loop is walking.
-	//
-	// Renamed into the transient package before destroying: DestroyComponent() alone doesn't free
-	// up "Body"/"Screen" in the character's own namespace until this object is actually garbage
-	// collected, which isn't immediate - the next camera's own same-named parts would otherwise
-	// silently rename to "StaticMeshComponent_N" instead when picked up moments later.
 	TArray<USceneComponent*> AttachedParts = ExistingCamera->GetAttachChildren();
 	for (USceneComponent* Part : AttachedParts)
 	{
@@ -135,7 +106,7 @@ void ACameraPickup::DropEquippedCamera(APhotoSimCharacter* Character)
 
 void ACameraPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 {
-	// Temporary diagnostic for the camera-swap pickup-not-retriggering bug - remove once closed.
+
 	UE_LOG(LogTemp, Warning, TEXT("[PickupDiag] HandlePickUp: this=%s CameraComponent=%s PickUpCharacter=%s"),
 		*GetName(), *GetNameSafe(CameraComponent), *GetNameSafe(PickUpCharacter));
 
@@ -144,9 +115,6 @@ void ACameraPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 		return;
 	}
 
-	// Swap rather than refuse: without this, AttachCamera below silently fails whenever a camera
-	// is already equipped, which is exactly what made Current Camera pointless to look at - there
-	// was never a way to change it mid-game.
 	DropEquippedCamera(PickUpCharacter);
 
 	if (!CameraComponent->AttachCamera(PickUpCharacter))
@@ -154,10 +122,6 @@ void ACameraPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 		return;
 	}
 
-	// The visual mesh parts are only scene-attached to CameraComponent, not owned by it - they
-	// still belong to this actor. Rename() moves actual ownership (Outer) to the character, the
-	// same way AttachCamera just did for CameraComponent itself; without it, Destroy() below
-	// would garbage-collect these meshes along with this actor.
 	for (UStaticMeshComponent* const Part : { Body, Screen })
 	{
 		if (Part != nullptr)

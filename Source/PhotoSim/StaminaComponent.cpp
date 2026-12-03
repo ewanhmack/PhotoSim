@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "StaminaComponent.h"
 #include "InventoryComponent.h"
 
@@ -11,8 +9,6 @@ UStaminaComponent::UStaminaComponent()
 
 	CurrentStamina = MaxStamina;
 
-	// Flat multiplier of 1 until Julien tunes it in the Details panel - behavior is unchanged
-	// from a no-weight-coupling world until these keys are edited.
 	WeightToDrainMultiplierCurve.EditorCurveData.AddKey(0.f, 1.f);
 	WeightToDrainMultiplierCurve.EditorCurveData.AddKey(10.f, 1.f);
 }

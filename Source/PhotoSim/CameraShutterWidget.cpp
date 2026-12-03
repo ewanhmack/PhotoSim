@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "CameraShutterWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Layout/SBox.h"
@@ -33,7 +31,6 @@ FOptionalSize UCameraShutterWidget::GetBladeHeight() const
 		}
 	}
 
-	// Each blade covers up to half the screen; together they meet at the centre when Alpha = 1.
 	return FOptionalSize(LastSize.Y * 0.5f * Alpha);
 }
 

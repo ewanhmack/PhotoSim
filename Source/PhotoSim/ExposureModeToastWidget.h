@@ -1,23 +1,16 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "ExposureModeToastWidget.generated.h"
 
-/**
- * Small text toast on the side of the screen naming the exposure mode just switched to, then
- * fading out. Built purely in C++/Slate and driven by NativeTick, mirroring UCameraShutterWidget's
- * close/hold/open timing pattern.
- */
 UCLASS()
 class PHOTOSIM_API UExposureModeToastWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
 public:
-	/** Restarts the toast showing ModeText */
+
 	UFUNCTION(BlueprintCallable, Category = "Camera")
 	void ShowMode(const FText& ModeText);
 
@@ -31,7 +24,6 @@ private:
 
 	FText CurrentModeText;
 
-	/** Negative while idle */
 	float ElapsedTime = -1.f;
 
 	static constexpr float HoldDuration = 1.2f;

@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "Misc/AutomationTest.h"
 #include "ImageRotation.h"
 
@@ -24,8 +22,7 @@ bool FImageRotationCanvasSizeSwapsAt90Test::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FImageRotationCanvasSizeAt45Test, "PhotoSim.ImageRotation.CanvasSizeAt45DegreesGrowsToADiagonalSquare", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 bool FImageRotationCanvasSizeAt45Test::RunTest(const FString& Parameters)
 {
-	// At exactly 45 degrees, Width = Height = (SourceWidth + SourceHeight) * cos(45) for ANY
-	// source rectangle, since sin(45) == cos(45) - a 640x360 source grows to a 707x707 square.
+
 	const FIntPoint Result = PhotoSim::GetRotatedCanvasSize(FIntPoint(640, 360), 45.f);
 	TestTrue(TEXT("A 45 degree roll grows the canvas into a square, not a cropped or stretched rectangle"), Result == FIntPoint(707, 707));
 	return true;
@@ -49,8 +46,7 @@ bool FImageRotationIdentityAtZeroDegreesTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FImageRotationFillsCornersAt45Test, "PhotoSim.ImageRotation.RotateBy45DegreesFillsExpandedCornersWithFillColor", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 bool FImageRotationFillsCornersAt45Test::RunTest(const FString& Parameters)
 {
-	// A solid white square rotated 45 degrees becomes a diamond inside a larger square canvas -
-	// the canvas's own corners sit outside that diamond and must show FillColor, not the source.
+
 	constexpr int32 SourceSide = 20;
 	TArray<FColor> Src;
 	Src.Init(FColor::White, SourceSide * SourceSide);
@@ -64,4 +60,4 @@ bool FImageRotationFillsCornersAt45Test::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+#endif

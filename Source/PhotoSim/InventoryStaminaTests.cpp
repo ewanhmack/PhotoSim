@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -12,10 +10,7 @@
 
 namespace
 {
-	// UActorComponent::TickComponent is public in the engine base class even though
-	// UStaminaComponent re-declares the override as protected (matching BeginPlay's access in
-	// this codebase) - routing the call through a UActorComponent* uses the base class's access,
-	// so this works without needing a friend declaration or a full world tick.
+
 	void TickActorComponent(UActorComponent* Component, float DeltaTime)
 	{
 		Component->TickComponent(DeltaTime, LEVELTICK_All, nullptr);
@@ -28,9 +23,6 @@ BEGIN_DEFINE_SPEC(FInventoryStaminaSpec, "PhotoSim", EAutomationTestFlags_Applic
 	UInventoryComponent* Inventory = nullptr;
 	UStaminaComponent* Stamina = nullptr;
 
-	// Spans BeforeEach through AfterEach (not just BeforeEach's own scope) so it also covers
-	// each It() body's own NewObject calls - see the comment on construction below for why
-	// this is needed at all.
 	TUniquePtr<FScopedAllowAbstractClassAllocation> AbstractAllocationGuard;
 END_DEFINE_SPEC(FInventoryStaminaSpec)
 
@@ -38,15 +30,7 @@ void FInventoryStaminaSpec::Define()
 {
 	BeforeEach([this]()
 	{
-		// SpawnActor/NewObject calls against a freshly created, minimally-initialized test world
-		// can intermittently trip an "abstract class" ensure in UObjectGlobals - confirmed (by
-		// running isolated single-test invocations, and by this still reproducing with the guard
-		// scoped to BeforeEach alone) to be a timing-dependent engine warm-up quirk of spinning up
-		// a bare UWorld outside a real level/PIE context, not anything specific to this spec's own
-		// classes or test content: an unrelated, normally-passing test fails identically when run
-		// alone the same way. FScopedAllowAbstractClassAllocation is the engine's own sanctioned
-		// way to allow allocation through that check - held for the whole test, not just setup,
-		// since the actual call that trips it is usually inside the It() body, not here.
+
 		AbstractAllocationGuard = MakeUnique<FScopedAllowAbstractClassAllocation>();
 
 		TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
@@ -163,12 +147,10 @@ void FInventoryStaminaSpec::Define()
 
 			Stamina->NotifySprintStarted();
 
-			// Large enough DeltaTime to fully drain in a single tick.
 			TickActorComponent(Stamina, 10.f);
 			TestEqual(TEXT("Fires once on the frame stamina hits exactly zero"), ExhaustedCount, 1);
 			TestEqual(TEXT("Clamped to zero, not negative"), Stamina->CurrentStamina, 0.f);
 
-			// Still sprinting, still at zero - must not fire again every tick at zero.
 			TickActorComponent(Stamina, 1.f);
 			TickActorComponent(Stamina, 1.f);
 			TestEqual(TEXT("Does not fire again while sitting at zero"), ExhaustedCount, 1);
@@ -193,4 +175,4 @@ void FInventoryStaminaSpec::Define()
 	});
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+#endif

@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "Misc/AutomationTest.h"
 #include "TP_CameraComponent.h"
 
@@ -44,8 +42,7 @@ bool FExposureEVRoundTripISOTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FExposureEVBrighterApertureTest, "PhotoSim.ExposureMath.WiderApertureNeedsFasterShutterForSameEV", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 bool FExposureEVBrighterApertureTest::RunTest(const FString& Parameters)
 {
-	// A wider aperture (lower f-number) lets in more light, so holding the same EV/ISO needs a
-	// faster shutter (higher denominator) to compensate.
+
 	const float TargetEV = UTP_CameraComponent::ComputeExposureEV(4.f, 125.f, 100.f);
 	const float ShutterAtWideAperture = UTP_CameraComponent::SolveShutterSpeedForEV(2.f, 100.f, TargetEV);
 	const float ShutterAtNarrowAperture = UTP_CameraComponent::SolveShutterSpeedForEV(8.f, 100.f, TargetEV);
@@ -115,8 +112,7 @@ bool FFrameScaleZeroRollTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrameScaleNinetyRollTest, "PhotoSim.ExposureMath.FrameScaleAtNinetyDegreesMatchesAspectRatioSwap", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 bool FFrameScaleNinetyRollTest::RunTest(const FString& Parameters)
 {
-	// At 90 degrees the frame is effectively portrait-shaped on a landscape screen, so it can only
-	// be as wide as the screen is tall - the scale that achieves that is exactly Height/Width.
+
 	const float Scale = UTP_CameraComponent::GetFrameScaleForRoll(90.f, FVector2D(1920.f, 1080.f));
 	TestTrue(TEXT("90 degree roll should scale by Height/Width"), FMath::IsNearlyEqual(Scale, 1080.f / 1920.f, 0.001f));
 	return true;
@@ -125,8 +121,7 @@ bool FFrameScaleNinetyRollTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrameScaleFortyFiveRollSquareTest, "PhotoSim.ExposureMath.FrameScaleAtFortyFiveDegreesOnASquareScreen", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 bool FFrameScaleFortyFiveRollSquareTest::RunTest(const FString& Parameters)
 {
-	// A square rotated 45 degrees needs its bounding box shrunk by 1/sqrt(2) to fit back inside
-	// itself - a clean, independently-checkable case since width and height bind equally.
+
 	const float Scale = UTP_CameraComponent::GetFrameScaleForRoll(45.f, FVector2D(1000.f, 1000.f));
 	TestTrue(TEXT("45 degree roll on a square screen should scale by 1/sqrt(2)"), FMath::IsNearlyEqual(Scale, 1.f / FMath::Sqrt(2.f), 0.001f));
 	return true;
@@ -139,4 +134,41 @@ bool FFrameScaleZeroViewportTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FExposureCompensationDarkensWhenUnderexposedTest, "PhotoSim.ExposureMath.CompensationGoesNegativeWhenLessLightThanTarget", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FExposureCompensationDarkensWhenUnderexposedTest::RunTest(const FString& Parameters)
+{
+	const float TargetEV = UTP_CameraComponent::ComputeExposureEV(4.f, 125.f, 100.f);
+	const float NarrowerApertureEV = UTP_CameraComponent::ComputeExposureEV(8.f, 125.f, 100.f);
+	const float Compensation = TargetEV - NarrowerApertureEV;
+
+	TestTrue(TEXT("Stopping down from the target aperture lets in less light, so compensation should go negative (darker)"),
+		Compensation < 0.f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FExposureCompensationBrightensWhenOverexposedTest, "PhotoSim.ExposureMath.CompensationGoesPositiveWhenMoreLightThanTarget", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FExposureCompensationBrightensWhenOverexposedTest::RunTest(const FString& Parameters)
+{
+	const float TargetEV = UTP_CameraComponent::ComputeExposureEV(4.f, 125.f, 100.f);
+	const float WiderApertureEV = UTP_CameraComponent::ComputeExposureEV(2.f, 125.f, 100.f);
+	const float Compensation = TargetEV - WiderApertureEV;
+
+	TestTrue(TEXT("Opening up from the target aperture lets in more light, so compensation should go positive (brighter)"),
+		Compensation > 0.f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FExposureCompensationIsZeroAtTargetTest, "PhotoSim.ExposureMath.CompensationIsZeroWhenSettingsMatchTarget", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FExposureCompensationIsZeroAtTargetTest::RunTest(const FString& Parameters)
+{
+	const float TargetEV = UTP_CameraComponent::ComputeExposureEV(4.f, 125.f, 100.f);
+	const float Compensation = TargetEV - UTP_CameraComponent::ComputeExposureEV(4.f, 125.f, 100.f);
+
+	TestTrue(TEXT("Settings that match the target EV need no compensation"), FMath::IsNearlyEqual(Compensation, 0.f, 0.001f));
+
+	return true;
+}
+
+#endif

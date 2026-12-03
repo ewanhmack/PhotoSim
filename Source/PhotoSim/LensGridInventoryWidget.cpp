@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "LensGridInventoryWidget.h"
 #include "LensGridInventoryComponent.h"
 #include "LensPickup.h"
@@ -34,7 +32,7 @@ FGuid ULensGridInventoryWidget::GetLensAt(int32 X, int32 Y) const
 	{
 		if (CarriedLensId.IsValid() && Id == CarriedLensId)
 		{
-			continue; // visually picked up - doesn't occupy its old cell while carried
+			continue;
 		}
 
 		int32 LensX, LensY;
@@ -113,9 +111,7 @@ bool ULensGridInventoryWidget::IsPlacementPreviewCell(int32 X, int32 Y, int32 Ho
 
 namespace
 {
-	/** A distinct, consistent colour per lens (hashed from its Guid) rather than one uniform brown
-	 * for every lens - without this, two different lenses sitting edge to edge in the grid read as
-	 * one undifferentiated blob of colour instead of two separate pieces. */
+
 	FLinearColor ColorForLens(const FGuid& LensId)
 	{
 		const uint8 Hue = static_cast<uint8>(GetTypeHash(LensId) % 256);
@@ -161,10 +157,10 @@ EVisibility ULensGridInventoryWidget::GetCellEdgeVisibility(int32 X, int32 Y, in
 	int32 NeighborY = Y;
 	switch (EdgeDirection)
 	{
-	case 0: NeighborY -= 1; break; // Top
-	case 1: NeighborY += 1; break; // Bottom
-	case 2: NeighborX -= 1; break; // Left
-	default: NeighborX += 1; break; // Right
+	case 0: NeighborY -= 1; break;
+	case 1: NeighborY += 1; break;
+	case 2: NeighborX -= 1; break;
+	default: NeighborX += 1; break;
 	}
 
 	return GetLensAt(NeighborX, NeighborY) != ThisLens ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
@@ -247,8 +243,7 @@ FText ULensGridInventoryWidget::MakeShortLabel(const FLensDefinition& Lens) cons
 
 FText ULensGridInventoryWidget::MakeGridCellLabel(const FLensDefinition& Lens) const
 {
-	// Grid cells are too small (CellSize px) for "mm"/dashes to fit legibly even at the smallest
-	// readable font - just the number(s), full name is in the tooltip instead.
+
 	if (Lens.IsPrime())
 	{
 		return FText::AsNumber(FMath::RoundToInt(Lens.MaxFocalLengthMM));
@@ -320,7 +315,7 @@ FReply ULensGridInventoryWidget::HandleCellClicked(const FGeometry& Geometry, co
 			CarriedLensId = FGuid();
 			CarriedLensRotation = 0;
 		}
-		// Failed placement (e.g. overlaps another lens) keeps carrying so the player can try elsewhere.
+
 		return FReply::Handled();
 	}
 
@@ -368,8 +363,7 @@ FReply ULensGridInventoryWidget::NativeOnMouseMove(const FGeometry& InGeometry, 
 
 FReply ULensGridInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	// Right-click rotates the carried lens from anywhere in the panel - cells/slots only react to
-	// left-click (see HandleCellClicked etc.), so an unhandled right-click bubbles up to here.
+
 	if (CarriedLensId.IsValid() && InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
 		CarriedLensRotation = (CarriedLensRotation + 1) % 4;
@@ -417,10 +411,7 @@ FText ULensGridInventoryWidget::GetPreviewCellLabel(int32 X, int32 Y) const
 
 FMargin ULensGridInventoryWidget::GetDraggedPreviewOffset() const
 {
-	// Anchors the shape's (0,0) cell under the cursor (with a half-cell nudge so the cursor feels
-	// "inside" that cell) rather than centering the whole fixed-size preview box on it - otherwise
-	// a small shape would visibly drift away from the cursor depending on where it sits within the
-	// MaxPreviewDim bounding box.
+
 	return FMargin(CursorPosition.X - CellSize * 0.5f, CursorPosition.Y - CellSize * 0.5f, 0.f, 0.f);
 }
 
@@ -465,10 +456,7 @@ TSharedRef<SWidget> ULensGridInventoryWidget::MakeDraggedPreview()
 
 TSharedRef<SWidget> ULensGridInventoryWidget::MakeGridCell(int32 X, int32 Y)
 {
-	// Cells of the same lens butt up against each other with no gap - this outline is drawn only
-	// on whichever of a cell's 4 sides actually borders empty space, the grid edge, or a different
-	// lens (see GetCellEdgeVisibility), so a multi-cell lens reads as one outlined piece rather
-	// than a grid of individually-outlined squares.
+
 	constexpr float EdgeThickness = 2.f;
 	const FLinearColor OutlineColor(0.03f, 0.03f, 0.03f, 0.9f);
 
@@ -486,10 +474,7 @@ TSharedRef<SWidget> ULensGridInventoryWidget::MakeGridCell(int32 X, int32 Y)
 				.BorderBackgroundColor_UObject(this, &ULensGridInventoryWidget::GetCellColor, X, Y)
 				.OnMouseButtonDown(FPointerEventHandler::CreateUObject(this, &ULensGridInventoryWidget::HandleCellClicked, X, Y))
 				.ToolTipText_UObject(this, &ULensGridInventoryWidget::GetCellTooltip, X, Y)
-				// Without this, a label wider than the cell (a 2-3 digit focal length still
-				// doesn't always fit a CellSize-px cell) paints past its own border into
-				// neighbouring cells instead of being cut off - exactly what showed up as one
-				// unbroken strip of text across the top of the grid.
+
 				.Clipping(EWidgetClipping::ClipToBounds)
 				.Padding(FMargin(1.f))
 				.HAlign(HAlign_Center)
@@ -594,9 +579,7 @@ TSharedRef<SWidget> ULensGridInventoryWidget::MakeHotbarSlot(int32 SlotIndex, fl
 
 TSharedRef<SWidget> ULensGridInventoryWidget::MakeHotbar()
 {
-	// Slot 0 is "Current Lens" - the equip point UTP_CameraComponent actually reads from - shown
-	// larger and labelled; slots 1-2 are smaller quick-switch favorites beside it (what the gamepad
-	// D-pad cycle moves between).
+
 	TSharedRef<SVerticalBox> CurrentLens = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 4.f)
 		[
@@ -679,8 +662,7 @@ TSharedRef<SWidget> ULensGridInventoryWidget::RebuildWidget()
 		[
 			SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			// Warm dark brown rather than flat black - closer to a game-inventory panel, and a
-			// canvas-and-leather photography backpack specifically.
+
 			.BorderBackgroundColor(FLinearColor(0.08f, 0.06f, 0.04f, 0.97f))
 			.Padding(FMargin(28.f))
 			[

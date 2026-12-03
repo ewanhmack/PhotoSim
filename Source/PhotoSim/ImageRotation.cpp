@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "ImageRotation.h"
 
 FIntPoint PhotoSim::GetRotatedCanvasSize(FIntPoint SourceSize, float AngleDegrees)
@@ -31,10 +29,7 @@ void PhotoSim::RotateImageExpandCanvas(const TArray<FColor>& SrcPixels, FIntPoin
 	{
 		for (int32 DstX = 0; DstX < OutSize.X; ++DstX)
 		{
-			// Inverse mapping: for every destination pixel, rotate its offset from centre
-			// BACKWARD by AngleDegrees to find where it came from in the source - this fills every
-			// destination pixel with no holes, rather than scattering source pixels forward and
-			// leaving gaps.
+
 			const float Dx = (DstX + 0.5f) - DstCentreX;
 			const float Dy = (DstY + 0.5f) - DstCentreY;
 			const float SrcX = CosA * Dx + SinA * Dy + SrcCentreX;

@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "PhotoSim.h"
 #include "Modules/ModuleManager.h"
 

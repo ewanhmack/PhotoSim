@@ -1,5 +1,3 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "Misc/AutomationTest.h"
 #include "LensJSONImporter.h"
 
@@ -7,7 +5,7 @@
 
 namespace LensImportTestData
 {
-	// Julien's real 15-entry lens catalog.
+
 	static const TCHAR* FullCatalogJSON = TEXT(R"([
 	  {"focal": "14mm", "fstop": "f/1.4", "focusDistance": 0.30, "weight": 1170, "prime": true},
 	  {"focal": "14-24mm", "fstop": "f/2.8", "focusDistance": 0.28, "weight": 795, "prime": false},
@@ -135,17 +133,12 @@ bool FLensImportUnitConversionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("15 rows imported"), Lenses.Num(), 15);
 	if (Lenses.Num() == 15)
 	{
-		// IsNearlyEqual's default tolerance (SMALL_NUMBER, 1e-8) is tighter than the float rounding
-		// a *100 / /1000 conversion can legitimately introduce (e.g. 0.30*100 lands on 30.000002,
-		// not exactly 30.0) - an explicit, still-exacting 0.001 tolerance is the correct fix here,
-		// not chasing bit-exact equality through a decimal-to-binary-float conversion.
+
 		constexpr float Tolerance = 0.001f;
 
-		// Row 0: 14mm, focusDistance 0.30m -> 30cm, weight 1170g -> 1.17kg.
 		TestTrue(TEXT("14mm MinFocusDistanceCM == 30"), FMath::IsNearlyEqual(Lenses[0].MinFocusDistanceCM, 30.f, Tolerance));
 		TestTrue(TEXT("14mm WeightKG == 1.17"), FMath::IsNearlyEqual(Lenses[0].WeightKG, 1.17f, Tolerance));
 
-		// Row 8: 70-200mm, focusDistance 0.96m -> 96cm, weight 1480g -> 1.48kg.
 		TestTrue(TEXT("70-200mm MinFocusDistanceCM == 96"), FMath::IsNearlyEqual(Lenses[8].MinFocusDistanceCM, 96.f, Tolerance));
 		TestTrue(TEXT("70-200mm WeightKG == 1.48"), FMath::IsNearlyEqual(Lenses[8].WeightKG, 1.48f, Tolerance));
 	}
@@ -185,4 +178,4 @@ bool FLensImportPrimeMismatchWarningTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+#endif
