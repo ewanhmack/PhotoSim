@@ -1,11 +1,13 @@
 #include "Misc/AutomationTest.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "TP_CameraComponent.h"
 #include "PhotoSimCharacter.h"
 #include "CameraPickup.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
 #include "Kismet/GameplayStatics.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -206,6 +208,54 @@ bool FToggleViewfinderHidesTheBodyMeshTest::RunTest(const FString& Parameters)
 	CameraRig->ToggleViewfinder();
 	TestFalse(TEXT("No longer aiming"), CameraRig->bIsAiming);
 	TestTrue(TEXT("Body becomes visible again once the viewfinder is lowered"), Body->IsVisible());
+
+	Character->Destroy();
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLiveViewCaptureIsCheapOnVRAMTest, "PhotoSim.TP_CameraComponent.LiveViewCapturePersistsStateAndLowersSurfaceCacheCost", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FLiveViewCaptureIsCheapOnVRAMTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GWorld;
+	if (!TestNotNull(TEXT("A valid world is available to spawn test actors into"), World))
+	{
+		return false;
+	}
+
+	APhotoSimCharacter* Character = World->SpawnActor<APhotoSimCharacter>();
+
+	UTP_CameraComponent* CameraRig = NewObject<UTP_CameraComponent>(Character);
+	CameraRig->RegisterComponent();
+	TestTrue(TEXT("AttachCamera succeeds against a freshly spawned character"), CameraRig->AttachCamera(Character));
+
+	UStaticMeshComponent* ScreenMesh = NewObject<UStaticMeshComponent>(Character);
+	ScreenMesh->SetupAttachment(CameraRig);
+	ScreenMesh->RegisterComponent();
+
+	CameraRig->SetupLiveViewScreen(ScreenMesh, UMaterial::GetDefaultMaterial(MD_Surface));
+
+	USceneCaptureComponent2D* LensCapture = nullptr;
+	for (USceneComponent* Child : CameraRig->GetAttachChildren())
+	{
+		if (USceneCaptureComponent2D* Capture = Cast<USceneCaptureComponent2D>(Child))
+		{
+			LensCapture = Capture;
+		}
+	}
+
+	if (!TestNotNull(TEXT("SetupLiveViewScreen creates a scene capture for the live view"), LensCapture))
+	{
+		Character->Destroy();
+		return false;
+	}
+
+	TestTrue(TEXT("Live view capture persists rendering state across frames, so Lumen/VSM caches aren't rebuilt from scratch every tick it runs"),
+		LensCapture->bAlwaysPersistRenderingState);
+	TestTrue(TEXT("Live view capture's Lumen surface cache resolution is overridden"),
+		LensCapture->PostProcessSettings.bOverride_LumenSurfaceCacheResolution);
+	TestTrue(TEXT("Live view capture uses a cheaper surface cache resolution than full res, since it only renders a tiny 256x144 preview every frame"),
+		LensCapture->PostProcessSettings.LumenSurfaceCacheResolution < 1.f);
 
 	Character->Destroy();
 

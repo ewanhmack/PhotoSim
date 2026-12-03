@@ -344,7 +344,7 @@ protected:
 
 	void ApplyExposureSettings(FPostProcessSettings& PPS, bool bIsSceneCapture = false) const;
 
-	static void ApplyCaptureLumenOverride(FPostProcessSettings& PPS);
+	static void ApplyCaptureLumenOverride(FPostProcessSettings& PPS, float SurfaceCacheResolution = 1.f);
 
 	void UpdateAutoFocus();
 

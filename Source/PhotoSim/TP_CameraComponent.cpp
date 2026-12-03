@@ -331,11 +331,12 @@ void UTP_CameraComponent::SetupLiveViewScreen(UStaticMeshComponent* InScreenMesh
 	LensCapture->SetRelativeLocation(LensCaptureOffset / SafeScale);
 	LensCapture->bCaptureEveryFrame = true;
 	LensCapture->bCaptureOnMovement = false;
+	LensCapture->bAlwaysPersistRenderingState = true;
 	LensCapture->CaptureSource = SCS_FinalColorLDR;
 	LensCapture->FOVAngle = GetFOVForFocalLengthMM(GetFocalLengthMM());
 	LensCapture->PostProcessBlendWeight = 1.f;
 	ApplyExposureSettings(LensCapture->PostProcessSettings,  true);
-	ApplyCaptureLumenOverride(LensCapture->PostProcessSettings);
+	ApplyCaptureLumenOverride(LensCapture->PostProcessSettings, 0.5f);
 	LensCapture->RegisterComponent();
 
 	LiveViewTarget = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
@@ -1092,7 +1093,7 @@ void UTP_CameraComponent::ApplyExposureSettings(FPostProcessSettings& PPS, bool 
 	PPS.FilmGrainIntensity = FilmGrain;
 }
 
-void UTP_CameraComponent::ApplyCaptureLumenOverride(FPostProcessSettings& PPS)
+void UTP_CameraComponent::ApplyCaptureLumenOverride(FPostProcessSettings& PPS, float SurfaceCacheResolution)
 {
 	PPS.bOverride_DynamicGlobalIlluminationMethod = true;
 	PPS.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
@@ -1100,8 +1101,11 @@ void UTP_CameraComponent::ApplyCaptureLumenOverride(FPostProcessSettings& PPS)
 	PPS.bOverride_ReflectionMethod = true;
 	PPS.ReflectionMethod = EReflectionMethod::Lumen;
 
+	// Secondary views each keep their own full Lumen surface cache at scale 1; forcing that
+	// for the live-view capture (which runs every frame at just 256x144) was blowing the VRAM
+	// budget on 8GB cards. Keep the photo snapshot capture at full res, drop the live view.
 	PPS.bOverride_LumenSurfaceCacheResolution = true;
-	PPS.LumenSurfaceCacheResolution = 1.f;
+	PPS.LumenSurfaceCacheResolution = SurfaceCacheResolution;
 }
 
 void UTP_CameraComponent::UpdateAutoFocus()
