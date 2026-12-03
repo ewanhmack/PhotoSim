@@ -11,6 +11,7 @@ class UStaminaWidget;
 class UStartMenuWidget;
 class UEndOfRoundWidget;
 class UObjectiveTrackerWidget;
+class UGamepadVirtualCursorComponent;
 struct FInputActionValue;
 enum class EPhotoSimRoundState : uint8;
 
@@ -44,6 +45,9 @@ protected:
 
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Pause Menu")
 	TObjectPtr<UInputAction> PauseAction;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gamepad Cursor")
+	TObjectPtr<UGamepadVirtualCursorComponent> GamepadCursor;
 
 public:
 	APhotoSimPlayerController();

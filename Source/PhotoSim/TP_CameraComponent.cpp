@@ -8,6 +8,7 @@
 #include "InventoryComponent.h"
 #include "LensGridInventoryComponent.h"
 #include "LensGridInventoryWidget.h"
+#include "GamepadVirtualCursorComponent.h"
 #include "PhotoSimGameMode.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -545,6 +546,11 @@ void UTP_CameraComponent::ToggleLensInventory()
 			PlayerController->SetShowMouseCursor(true);
 
 			PlayerController->SetInputMode(FInputModeGameAndUI().SetWidgetToFocus(LensInventoryWidgetInstance->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+
+			if (UGamepadVirtualCursorComponent* GamepadCursor = PlayerController->FindComponentByClass<UGamepadVirtualCursorComponent>())
+			{
+				GamepadCursor->EnableVirtualCursor();
+			}
 		}
 	}
 	else
@@ -555,6 +561,11 @@ void UTP_CameraComponent::ToggleLensInventory()
 		}
 		PlayerController->SetShowMouseCursor(false);
 		PlayerController->SetInputMode(FInputModeGameOnly());
+
+		if (UGamepadVirtualCursorComponent* GamepadCursor = PlayerController->FindComponentByClass<UGamepadVirtualCursorComponent>())
+		{
+			GamepadCursor->DisableVirtualCursor();
+		}
 	}
 }
 

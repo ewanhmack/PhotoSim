@@ -1,4 +1,5 @@
 #include "PhotoSimPlayerController.h"
+#include "GamepadVirtualCursorComponent.h"
 #include "PauseMenuWidget.h"
 #include "StaminaWidget.h"
 #include "StartMenuWidget.h"
@@ -26,6 +27,8 @@ APhotoSimPlayerController::APhotoSimPlayerController()
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> PauseMappingContextAsset(TEXT("/Game/PhotoSim/Input/IMC_Pause.IMC_Pause"));
 	PauseAction = PauseActionAsset.Object;
 	PauseMappingContext = PauseMappingContextAsset.Object;
+
+	GamepadCursor = CreateDefaultSubobject<UGamepadVirtualCursorComponent>(TEXT("GamepadCursor"));
 }
 
 void APhotoSimPlayerController::BeginPlay()
@@ -77,6 +80,11 @@ void APhotoSimPlayerController::SetupInputComponent()
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
 	{
 		EnhancedInputComponent->BindAction(PauseAction, ETriggerEvent::Started, this, &APhotoSimPlayerController::TogglePauseMenu);
+
+		if (GamepadCursor != nullptr)
+		{
+			GamepadCursor->SetupInput(EnhancedInputComponent);
+		}
 	}
 }
 
@@ -125,6 +133,11 @@ void APhotoSimPlayerController::PauseGame()
 	SetShowMouseCursor(true);
 	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(PauseMenuInstance->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
 	SetPause(true);
+
+	if (GamepadCursor != nullptr)
+	{
+		GamepadCursor->EnableVirtualCursor();
+	}
 }
 
 void APhotoSimPlayerController::ResumeGame()
@@ -143,6 +156,11 @@ void APhotoSimPlayerController::ResumeGame()
 	SetShowMouseCursor(false);
 	SetInputMode(FInputModeGameOnly());
 	SetPause(false);
+
+	if (GamepadCursor != nullptr)
+	{
+		GamepadCursor->DisableVirtualCursor();
+	}
 }
 
 void APhotoSimPlayerController::ShowStartMenu()
@@ -170,6 +188,11 @@ void APhotoSimPlayerController::ShowStartMenu()
 	SetShowMouseCursor(true);
 	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(StartMenuInstance->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
 	SetPause(true);
+
+	if (GamepadCursor != nullptr)
+	{
+		GamepadCursor->EnableVirtualCursor();
+	}
 }
 
 void APhotoSimPlayerController::HandleStartRequested()
@@ -182,6 +205,11 @@ void APhotoSimPlayerController::HandleStartRequested()
 	SetShowMouseCursor(false);
 	SetInputMode(FInputModeGameOnly());
 	SetPause(false);
+
+	if (GamepadCursor != nullptr)
+	{
+		GamepadCursor->DisableVirtualCursor();
+	}
 
 	APhotoSimGameMode* PhotoGameMode = GetWorld()->GetAuthGameMode<APhotoSimGameMode>();
 	if (PhotoGameMode == nullptr)
@@ -244,6 +272,11 @@ void APhotoSimPlayerController::HandleRoundStateChanged(EPhotoSimRoundState NewS
 	SetShowMouseCursor(true);
 	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(EndOfRoundInstance->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
 	SetPause(true);
+
+	if (GamepadCursor != nullptr)
+	{
+		GamepadCursor->EnableVirtualCursor();
+	}
 }
 
 void APhotoSimPlayerController::HandleRestartRequested()
