@@ -2,6 +2,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Camera/CameraComponent.h"
 #include "TP_CameraComponent.h"
 #include "PhotoSimCharacter.h"
 #include "CameraPickup.h"
@@ -208,6 +209,56 @@ bool FToggleViewfinderHidesTheBodyMeshTest::RunTest(const FString& Parameters)
 	CameraRig->ToggleViewfinder();
 	TestFalse(TEXT("No longer aiming"), CameraRig->bIsAiming);
 	TestTrue(TEXT("Body becomes visible again once the viewfinder is lowered"), Body->IsVisible());
+
+	Character->Destroy();
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPhotoCaptureDoesNotRenderEveryFrameWhileAimingTest, "PhotoSim.TP_CameraComponent.PhotoCaptureDoesNotRenderEveryFrameWhileAiming", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FPhotoCaptureDoesNotRenderEveryFrameWhileAimingTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GWorld;
+	if (!TestNotNull(TEXT("A valid world is available to spawn test actors into"), World))
+	{
+		return false;
+	}
+
+	APhotoSimCharacter* Character = World->SpawnActor<APhotoSimCharacter>();
+
+	UTP_CameraComponent* CameraRig = NewObject<UTP_CameraComponent>(Character);
+	CameraRig->RegisterComponent();
+	TestTrue(TEXT("AttachCamera succeeds against a freshly spawned character"), CameraRig->AttachCamera(Character));
+
+	UCameraComponent* PlayerCamera = Character->GetFirstPersonCameraComponent();
+	USceneCaptureComponent2D* PhotoCapture = nullptr;
+	if (TestNotNull(TEXT("Character has a first person camera for PhotoCapture to attach to"), PlayerCamera))
+	{
+		for (USceneComponent* Child : PlayerCamera->GetAttachChildren())
+		{
+			if (USceneCaptureComponent2D* Capture = Cast<USceneCaptureComponent2D>(Child))
+			{
+				PhotoCapture = Capture;
+			}
+		}
+	}
+
+	if (!TestNotNull(TEXT("AttachCamera creates the photo-snapshot capture"), PhotoCapture))
+	{
+		Character->Destroy();
+		return false;
+	}
+
+	TestFalse(TEXT("PhotoCapture does not render every frame before aiming"), PhotoCapture->bCaptureEveryFrame);
+
+	CameraRig->ToggleViewfinder();
+	TestTrue(TEXT("Now aiming"), CameraRig->bIsAiming);
+	TestFalse(TEXT("Raising the viewfinder must not turn on a continuous full-scene render that only the explicit shutter-press CaptureScene() call actually needs"),
+		PhotoCapture->bCaptureEveryFrame);
+
+	CameraRig->ToggleViewfinder();
+	TestFalse(TEXT("No longer aiming"), CameraRig->bIsAiming);
+	TestFalse(TEXT("PhotoCapture still does not render every frame after lowering the viewfinder"), PhotoCapture->bCaptureEveryFrame);
 
 	Character->Destroy();
 

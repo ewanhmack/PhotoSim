@@ -364,12 +364,6 @@ void UTP_CameraComponent::ToggleViewfinder()
 		}
 	}
 
-	if (PhotoCapture != nullptr)
-	{
-
-		PhotoCapture->bCaptureEveryFrame = bIsAiming;
-	}
-
 	if (bIsAiming)
 	{
 		TSubclassOf<UUserWidget> WidgetClass = ViewfinderWidgetClass;
