@@ -299,14 +299,6 @@ void UTP_CameraComponent::ConfigureFromBodyDefinition(const FCameraBodyDefinitio
 
 	RefreshCarriedWeight();
 
-	// Temporary diagnostic: confirm the medium type actually landed on this component, not just
-	// on the pickup's BodyDefinition that was passed in - item 2's missing shot counter traces
-	// back to one of these two spots. Remove once the counter is confirmed showing.
-	UE_LOG(LogTemp, Warning, TEXT("[FilmCounter] ConfigureFromBodyDefinition on %s - InBodyDefinition.MediumType=%s, CurrentBodyDefinition.MediumType=%s"),
-		*GetOwner()->GetName(),
-		InBodyDefinition.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital"),
-		CurrentBodyDefinition.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital"));
-
 	UE_LOG(LogTemp, Log, TEXT("[Camera] Configured body: %s"), *InBodyDefinition.Name.ToString());
 }
 
@@ -397,14 +389,6 @@ void UTP_CameraComponent::ToggleViewfinder()
 				}
 				ViewfinderWidgetInstance->AddToViewport();
 			}
-
-			// Temporary diagnostic: confirm IsFilmBody() at the exact moment the viewfinder is
-			// raised, where GetFilmShotCounterVisibility reads it. Remove with the rest of the
-			// [FilmCounter] diagnostics once the counter is confirmed showing.
-			UE_LOG(LogTemp, Warning, TEXT("[FilmCounter] ToggleViewfinder raised on %s - IsFilmBody()=%s, ViewfinderWidgetInstance class=%s"),
-				*GetOwner()->GetName(),
-				IsFilmBody() ? TEXT("true") : TEXT("false"),
-				ViewfinderWidgetInstance != nullptr ? *ViewfinderWidgetInstance->GetClass()->GetName() : TEXT("NULL"));
 		}
 	}
 	else if (ViewfinderWidgetInstance != nullptr)
@@ -850,15 +834,6 @@ void UTP_CameraComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		{
 			PlayerCamera->PostProcessBlendWeight = 1.f;
 			ApplyExposureSettings(PlayerCamera->PostProcessSettings);
-
-			if (GFrameCounter % 90 == 0)
-			{
-				UE_LOG(LogTemp, Warning, TEXT("[ExposureDiag] Aperture=%.2f ShutterSpeed=%.2f ISO=%.2f ExposureCompensationEV=%.2f Medium=%s AutoExposureBias=%.2f PhysicalExposureApplied=%d"),
-					Aperture, ShutterSpeed, ISO, ExposureCompensationEV,
-					CurrentBodyDefinition.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital"),
-					PlayerCamera->PostProcessSettings.AutoExposureBias,
-					PlayerCamera->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure);
-			}
 		}
 		else
 		{

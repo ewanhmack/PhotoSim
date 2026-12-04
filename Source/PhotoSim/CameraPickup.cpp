@@ -17,12 +17,6 @@ ACameraPickup::ACameraPickup()
 	CameraComponent = CreateDefaultSubobject<UTP_CameraComponent>(TEXT("CameraModel"));
 	CameraComponent->SetupAttachment(RootComponent);
 
-	// Temporary diagnostic: confirm CreateDefaultSubobject actually returned something, and on
-	// which class - CameraComponent has been observed null later on a runtime-spawned instance.
-	// Remove with the rest of the [CameraDrop] diagnostics once the pickup bug is found.
-	UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] %s constructor assigned CameraComponent = %s"),
-		*GetClass()->GetName(), CameraComponent != nullptr ? TEXT("valid") : TEXT("NULL"));
-
 	PickupTrigger = CreateDefaultSubobject<UTP_PickUpComponent>(TEXT("PickupTrigger"));
 	PickupTrigger->SetupAttachment(RootComponent);
 	PickupTrigger->SetRelativeLocation(FVector(0.f, 0.f, 5.f));
@@ -66,32 +60,19 @@ void ACameraPickup::BeginPlay()
 {
 	Super::BeginPlay();
 
-	UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] %s BeginPlay - CameraComponent %s"),
-		*GetName(), CameraComponent != nullptr ? TEXT("valid") : TEXT("NULL"));
-
-	// Temporary diagnostic: CameraComponent has been observed null here on every runtime-spawned
-	// instance of this Blueprint, placed-in-level instances excepted. Check whether the actual
-	// subobject still exists on the actor (pointer gone stale) or genuinely never got created.
-	// Remove with the rest of the [CameraDrop] diagnostics once the pickup bug is found.
+	// BP_CameraPickup's CameraComponent and PickupTrigger references aren't linked to their
+	// subobjects at the Blueprint-asset level, so freshly spawned instances see them null here
+	// even though the components genuinely exist - this recovers them by class instead of by the
+	// broken reference. The real fix is a one-time relink in the Blueprint editor's Components panel.
 	if (CameraComponent == nullptr)
 	{
-		UTP_CameraComponent* const FoundCamera = FindComponentByClass<UTP_CameraComponent>();
-		UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] %s CameraComponent was null - FindComponentByClass found %s"),
-			*GetName(), FoundCamera != nullptr ? TEXT("a live UTP_CameraComponent") : TEXT("NOTHING"));
-		CameraComponent = FoundCamera;
+		CameraComponent = FindComponentByClass<UTP_CameraComponent>();
 	}
 
-	// Temporary diagnostic: checking whether a Blueprint-level scale override on CameraModel
-	// (the compensating scale AttachCamera's KeepRelative rule is supposed to preserve) actually
-	// survives on a runtime-spawned instance, same as the CameraComponent pointer did not. Remove
-	// with the rest of the [HipPose] diagnostics once the re-equip scale bug is found.
-	UE_LOG(LogTemp, Warning, TEXT("[HipPose] %s BeginPlay - CameraComponent scale %s, Body %s (scale %s), Screen %s (scale %s)"),
-		*GetName(),
-		CameraComponent != nullptr ? *CameraComponent->GetRelativeScale3D().ToString() : TEXT("N/A - NULL"),
-		Body != nullptr ? TEXT("valid") : TEXT("NULL"),
-		Body != nullptr ? *Body->GetRelativeScale3D().ToString() : TEXT("N/A"),
-		Screen != nullptr ? TEXT("valid") : TEXT("NULL"),
-		Screen != nullptr ? *Screen->GetRelativeScale3D().ToString() : TEXT("N/A"));
+	if (PickupTrigger == nullptr)
+	{
+		PickupTrigger = FindComponentByClass<UTP_PickUpComponent>();
+	}
 
 	if (!BodyDefinition.OverrideMesh.IsNull() && Body != nullptr)
 	{
@@ -109,7 +90,6 @@ void ACameraPickup::DropEquippedCamera(APhotoSimCharacter* Character)
 	Character->GetInstanceComponents().FindItemByClass<UTP_CameraComponent>(&ExistingCamera);
 	if (ExistingCamera == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] No camera currently equipped on %s - nothing to drop."), *Character->GetName());
 		return;
 	}
 
@@ -143,28 +123,29 @@ void ACameraPickup::DropEquippedCamera(APhotoSimCharacter* Character)
 
 	if (World != nullptr)
 	{
-		ACameraPickup* DroppedPickup = World->SpawnActor<ACameraPickup>(PickupClass, SpawnLocation, FRotator::ZeroRotator);
-		UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] Dropped %s at %s -> spawned %s"),
-			*PickupClass->GetName(), *SpawnLocation.ToString(), DroppedPickup != nullptr ? *DroppedPickup->GetName() : TEXT("NULL (SpawnActor failed)"));
+		World->SpawnActor<ACameraPickup>(PickupClass, SpawnLocation, FRotator::ZeroRotator);
 	}
 }
 
 void ACameraPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 {
-	// Temporary diagnostic: log before the early-out, not after - a null CameraComponent
-	// hits "return" before the log line below ever runs, which looks identical to this
-	// function never being called at all. Remove with the rest of the [CameraDrop] diagnostics.
-	UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] HandlePickUp called on %s - CameraComponent %s, PickUpCharacter %s"),
-		*GetName(), CameraComponent != nullptr ? TEXT("valid") : TEXT("NULL"),
-		PickUpCharacter != nullptr ? TEXT("valid") : TEXT("NULL"));
+	// BeginPlay's recovery of these two (see above) only runs once the owning World has begun
+	// play, which SpawnActor does not guarantee - an actor picked up immediately after spawning,
+	// before BeginPlay fires, would otherwise hit the same broken Blueprint-asset reference here.
+	if (CameraComponent == nullptr)
+	{
+		CameraComponent = FindComponentByClass<UTP_CameraComponent>();
+	}
+
+	if (PickupTrigger == nullptr)
+	{
+		PickupTrigger = FindComponentByClass<UTP_PickUpComponent>();
+	}
 
 	if (CameraComponent == nullptr || PickUpCharacter == nullptr)
 	{
 		return;
 	}
-
-	UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] HandlePickUp entered on %s at %s, character at %s"),
-		*GetName(), *GetActorLocation().ToString(), *PickUpCharacter->GetActorLocation().ToString());
 
 	// DropEquippedCamera below can spawn the replacement pickup close enough to immediately
 	// overlap PickUpCharacter, re-entering this function before this pickup has attached its own
@@ -176,30 +157,16 @@ void ACameraPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 	static bool bIsProcessingPickup = false;
 	if (bIsProcessingPickup)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] Reentrant HandlePickUp on %s ignored - a swap is already in progress."), *GetName());
 		return;
 	}
 	TGuardValue<bool> ReentrancyGuard(bIsProcessingPickup, true);
 
 	DropEquippedCamera(PickUpCharacter);
 
-	// Temporary diagnostic: scale right before AttachCamera runs, so a wrong scale already on
-	// CameraComponent before attach (Blueprint override never applied) and one AttachCamera itself
-	// introduces are distinguishable. Remove with the rest of the [HipPose] diagnostics.
-	UE_LOG(LogTemp, Warning, TEXT("[HipPose] %s pre-attach - CameraComponent relative scale %s"),
-		*GetName(), *CameraComponent->GetRelativeScale3D().ToString());
-
 	if (!CameraComponent->AttachCamera(PickUpCharacter))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] %s failed to attach - single-slot guard rejected it."), *GetName());
 		return;
 	}
-
-	UE_LOG(LogTemp, Warning, TEXT("[CameraDrop] %s attached successfully."), *GetName());
-
-	UE_LOG(LogTemp, Warning, TEXT("[HipPose] %s post-attach - CameraComponent relative scale %s, world scale %s, relative location %s (HipPose location %s)"),
-		*GetName(), *CameraComponent->GetRelativeScale3D().ToString(), *CameraComponent->GetComponentScale().ToString(),
-		*CameraComponent->GetRelativeLocation().ToString(), *CameraComponent->HipPose.GetLocation().ToString());
 
 	for (UStaticMeshComponent* const Part : { Body, Screen })
 	{
@@ -215,6 +182,9 @@ void ACameraPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 
 	CameraComponent->ConfigureFromBodyDefinition(BodyDefinition);
 
-	PickupTrigger->ConsumePickup();
+	if (PickupTrigger != nullptr)
+	{
+		PickupTrigger->ConsumePickup();
+	}
 	Destroy();
 }

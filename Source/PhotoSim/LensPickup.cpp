@@ -72,6 +72,14 @@ void ALensPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 		return;
 	}
 
+	// Some Blueprint pickup subclasses lose their serialized PickupTrigger reference at the
+	// Blueprint-asset level even though the native subobject genuinely exists - recover it by
+	// class instead of by the broken reference. Same defect as ACameraPickup's PickupTrigger.
+	if (PickupTrigger == nullptr)
+	{
+		PickupTrigger = FindComponentByClass<UTP_PickUpComponent>();
+	}
+
 	ULensGridInventoryComponent* LensInventory = PickUpCharacter->GetLensInventoryComponent();
 	if (LensInventory == nullptr)
 	{
@@ -81,7 +89,10 @@ void ALensPickup::HandlePickUp(APhotoSimCharacter* PickUpCharacter)
 
 	if (LensInventory->AddLens(LensDefinition).IsValid())
 	{
-		PickupTrigger->ConsumePickup();
+		if (PickupTrigger != nullptr)
+		{
+			PickupTrigger->ConsumePickup();
+		}
 		Destroy();
 	}
 	else
