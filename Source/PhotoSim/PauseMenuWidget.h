@@ -2,13 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "Types/SlateStructs.h"
 #include "PauseMenuWidget.generated.h"
 
 class SWidgetSwitcher;
-class SScrollBox;
-struct FSlateBrush;
-class UPhotoLibrarySubsystem;
+class SVerticalBox;
+class UPhotoGalleryWidget;
 
 UCLASS()
 class PHOTOSIM_API UPauseMenuWidget : public UUserWidget
@@ -24,39 +22,28 @@ protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
-	TSharedRef<SWidget> MakeMenuButton(const FString& Label, FOnClicked OnClicked) const;
-	UPhotoLibrarySubsystem* GetPhotoLibrary() const;
-	void RefreshGallery();
-	void StepPhoto(int32 Direction);
-
-	const FSlateBrush* GetCurrentBrush() const;
-
-	FOptionalSize GetPhotoWidthOverride() const;
-	FOptionalSize GetPhotoHeightOverride() const;
-
-	FText GetPhotoCounterText() const;
-	FText GetPhotoSettingsText() const;
-	FText GetFavoriteButtonLabel() const;
-	FSlateColor GetFavoriteButtonColor() const;
-	FText GetDeleteButtonLabel() const;
-	EVisibility GetEmptyLibraryTextVisibility() const;
-
 	FReply OnResumeClicked();
 	FReply OnGalleryClicked();
+	FReply OnSettingsClicked();
 	FReply OnQuitClicked();
-	FReply OnBackClicked();
-	FReply OnThumbnailClicked(int32 PhotoIndex);
-	FReply OnPrevClicked();
-	FReply OnNextClicked();
-	FReply OnFavoriteClicked();
-	FReply OnDeleteClicked();
+	void OnGalleryClosed();
+
+	FReply OnLayoutsClicked();
+	FReply OnSettingsBackClicked();
+	FReply OnLayoutsBackClicked();
+
+	void RefreshControlsLayout();
+
+	// Page indices within Switcher - named since OnClicked handlers jump between them directly.
+	static constexpr int32 MainMenuPageIndex = 0;
+	static constexpr int32 GalleryPageIndex = 1;
+	static constexpr int32 SettingsPageIndex = 2;
+	static constexpr int32 LayoutsPageIndex = 3;
 
 	TSharedPtr<SWidgetSwitcher> Switcher;
-	TSharedPtr<SScrollBox> FilmstripBox;
+	TSharedPtr<SVerticalBox> KeyboardBindingsColumn;
+	TSharedPtr<SVerticalBox> GamepadBindingsColumn;
 
-	TArray<TSharedPtr<FSlateBrush>> GalleryBrushes;
-
-	int32 CurrentPhotoIndex = 0;
-
-	bool bConfirmingDelete = false;
+	UPROPERTY(Transient)
+	TObjectPtr<UPhotoGalleryWidget> GalleryInstance;
 };

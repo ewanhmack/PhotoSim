@@ -6,6 +6,7 @@
 #include "EndOfRoundWidget.h"
 #include "ObjectiveTrackerWidget.h"
 #include "PhotoSubjectComponent.h"
+#include "TP_CameraComponent.h"
 #include "PhotoSimGameMode.h"
 #include "PhotoSimGameState.h"
 #include "PhotoSimCharacter.h"
@@ -161,6 +162,32 @@ void APhotoSimPlayerController::ResumeGame()
 	{
 		GamepadCursor->DisableVirtualCursor();
 	}
+}
+
+TArray<UInputMappingContext*> APhotoSimPlayerController::GetMappingContextsForControlsDisplay() const
+{
+	TArray<UInputMappingContext*> Contexts;
+
+	if (InputMappingContext != nullptr)
+	{
+		Contexts.Add(InputMappingContext);
+	}
+	if (PauseMappingContext != nullptr)
+	{
+		Contexts.Add(PauseMappingContext);
+	}
+
+	if (APhotoSimCharacter* PhotoCharacter = Cast<APhotoSimCharacter>(GetPawn()))
+	{
+		UTP_CameraComponent* EquippedCamera = nullptr;
+		PhotoCharacter->GetInstanceComponents().FindItemByClass<UTP_CameraComponent>(&EquippedCamera);
+		if (EquippedCamera != nullptr && EquippedCamera->CameraMappingContext != nullptr)
+		{
+			Contexts.Add(EquippedCamera->CameraMappingContext);
+		}
+	}
+
+	return Contexts;
 }
 
 void APhotoSimPlayerController::ShowStartMenu()

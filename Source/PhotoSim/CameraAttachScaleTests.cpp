@@ -46,6 +46,16 @@ public:
 	using UTP_CameraComponent::ApplyExposureSettings;
 };
 
+// HandlePickUp is protected and non-virtual; Blueprint subclasses of ACameraPickup never
+// override it. This accessor has identical layout to ACameraPickup (adds nothing), so a
+// same-address reinterpret_cast of any ACameraPickup-derived instance (Blueprint-spawned
+// included) through it is safe and calls the one real implementation.
+class ACameraPickupTestAccess : public ACameraPickup
+{
+public:
+	using ACameraPickup::HandlePickUp;
+};
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCameraExposureIgnoresPhysicalCameraFormulaTest, "PhotoSim.TP_CameraComponent.ExposureIgnoresPhysicalCameraFormula", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 bool FCameraExposureIgnoresPhysicalCameraFormulaTest::RunTest(const FString& Parameters)
 {
@@ -307,6 +317,155 @@ bool FLiveViewCaptureIsCheapOnVRAMTest::RunTest(const FString& Parameters)
 		LensCapture->PostProcessSettings.bOverride_LumenSurfaceCacheResolution);
 	TestTrue(TEXT("Live view capture uses a cheaper surface cache resolution than full res, since it only renders a tiny 256x144 preview every frame"),
 		LensCapture->PostProcessSettings.LumenSurfaceCacheResolution < 1.f);
+
+	Character->Destroy();
+
+	return true;
+}
+
+// Uses two BP_FilmCameraPickup instances rather than film+digital. BP_CameraPickup's own CDO
+// has a null CameraComponent - a pre-existing asset defect unrelated to this fix (see the
+// project notes) - so a digital pickup can never attach a camera regardless of this code. The
+// reordering bug this guards against is about DropEquippedCamera's spawn/destroy sequencing on
+// the character, not which pickup subclass is involved, so two film pickups exercise the same
+// code path the reported bug (losing the ability to pick film back up after swapping cameras)
+// goes through.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPickingUpASecondCameraAfterFilmAllowsPickingUpFilmAgainTest, "PhotoSim.CameraPickup.PickingUpASecondCameraAfterFilmAllowsPickingUpFilmAgain", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FPickingUpASecondCameraAfterFilmAllowsPickingUpFilmAgainTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GWorld;
+	if (!TestNotNull(TEXT("A valid world is available to spawn test actors into"), World))
+	{
+		return false;
+	}
+
+	UClass* FilmClass = LoadClass<ACameraPickup>(nullptr, TEXT("/Game/BP_FilmCameraPickup.BP_FilmCameraPickup_C"));
+	if (!TestNotNull(TEXT("BP_FilmCameraPickup_C loads"), FilmClass))
+	{
+		return false;
+	}
+
+	TArray<AActor*> PreExistingPickups;
+	UGameplayStatics::GetAllActorsOfClass(World, ACameraPickup::StaticClass(), PreExistingPickups);
+
+	APhotoSimCharacter* Character = World->SpawnActor<APhotoSimCharacter>();
+
+	ACameraPickup* FilmPickup = World->SpawnActor<ACameraPickup>(FilmClass);
+	if (!TestNotNull(TEXT("Film pickup spawns"), FilmPickup))
+	{
+		Character->Destroy();
+		return false;
+	}
+
+	// Pick up film - the same entry point a real overlap reaches via OnPickUp.Broadcast.
+	reinterpret_cast<ACameraPickupTestAccess*>(FilmPickup)->HandlePickUp(Character);
+
+	UTP_CameraComponent* EquippedCamera = nullptr;
+	Character->GetInstanceComponents().FindItemByClass<UTP_CameraComponent>(&EquippedCamera);
+	TestTrue(TEXT("Film camera is equipped after the first pickup"),
+		EquippedCamera != nullptr && EquippedCamera->GetEquippedPickupClass() == FilmClass);
+
+	// Pick up a second camera while film is equipped. This drops film, which spawns a new
+	// BP_FilmCameraPickup in the world to represent it, exactly like DropEquippedCamera does
+	// for real, at the same 100-unit-in-front offset production code uses.
+	ACameraPickup* SecondPickup = World->SpawnActor<ACameraPickup>(FilmClass);
+	if (!TestNotNull(TEXT("Second pickup spawns"), SecondPickup))
+	{
+		Character->Destroy();
+		FilmPickup->Destroy();
+		return false;
+	}
+
+	TArray<AActor*> BeforeSecondPickup;
+	UGameplayStatics::GetAllActorsOfClass(World, ACameraPickup::StaticClass(), BeforeSecondPickup);
+
+	reinterpret_cast<ACameraPickupTestAccess*>(SecondPickup)->HandlePickUp(Character);
+
+	EquippedCamera = nullptr;
+	Character->GetInstanceComponents().FindItemByClass<UTP_CameraComponent>(&EquippedCamera);
+	TestTrue(TEXT("Second camera is equipped after picking it up over film"),
+		EquippedCamera != nullptr && EquippedCamera->GetEquippedPickupClass() == FilmClass);
+
+	TArray<AActor*> AfterSecondPickup;
+	UGameplayStatics::GetAllActorsOfClass(World, ACameraPickup::StaticClass(), AfterSecondPickup);
+	ACameraPickup* DroppedFilmPickup = nullptr;
+	for (AActor* Actor : AfterSecondPickup)
+	{
+		if (!BeforeSecondPickup.Contains(Actor) && Actor != SecondPickup)
+		{
+			DroppedFilmPickup = Cast<ACameraPickup>(Actor);
+		}
+	}
+
+	if (!TestNotNull(TEXT("Dropping film while picking up the second camera spawns a dropped film pickup"), DroppedFilmPickup))
+	{
+		Character->Destroy();
+		return false;
+	}
+
+	// This is the reported bug: before the fix, DropEquippedCamera spawned the dropped-camera
+	// replacement before destroying the camera it was replacing, leaving the door open for the
+	// character's instance components to end up corrupted so a later, perfectly legitimate
+	// pickup attempt silently failed AttachCamera's single-slot guard. Picking the dropped film
+	// camera back up must still work after picking up a second camera over it.
+	reinterpret_cast<ACameraPickupTestAccess*>(DroppedFilmPickup)->HandlePickUp(Character);
+
+	EquippedCamera = nullptr;
+	Character->GetInstanceComponents().FindItemByClass<UTP_CameraComponent>(&EquippedCamera);
+	TestTrue(TEXT("Film camera can be picked up again after picking up a second camera over it"),
+		EquippedCamera != nullptr && EquippedCamera->GetEquippedPickupClass() == FilmClass);
+
+	Character->Destroy();
+
+	TArray<AActor*> RemainingPickups;
+	UGameplayStatics::GetAllActorsOfClass(World, ACameraPickup::StaticClass(), RemainingPickups);
+	for (AActor* Actor : RemainingPickups)
+	{
+		if (!PreExistingPickups.Contains(Actor))
+		{
+			Actor->Destroy();
+		}
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDropEquippedCameraDoesNotLeakPhotoCaptureTest, "PhotoSim.TP_CameraComponent.DropEquippedCameraDoesNotLeakPhotoCapture", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FDropEquippedCameraDoesNotLeakPhotoCaptureTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GWorld;
+	if (!TestNotNull(TEXT("A valid world is available to spawn test actors into"), World))
+	{
+		return false;
+	}
+
+	APhotoSimCharacter* Character = World->SpawnActor<APhotoSimCharacter>();
+
+	UTP_CameraComponent* FirstCamera = NewObject<UTP_CameraComponent>(Character);
+	FirstCamera->RegisterComponent();
+	TestTrue(TEXT("First camera attaches"), FirstCamera->AttachCamera(Character));
+
+	ACameraPickup::DropEquippedCamera(Character);
+
+	UTP_CameraComponent* SecondCamera = NewObject<UTP_CameraComponent>(Character);
+	SecondCamera->RegisterComponent();
+	TestTrue(TEXT("Second camera attaches after the first is dropped"), SecondCamera->AttachCamera(Character));
+
+	UCameraComponent* PlayerCamera = Character->GetFirstPersonCameraComponent();
+	int32 PhotoCaptureCount = 0;
+	if (TestNotNull(TEXT("Character has a first person camera"), PlayerCamera))
+	{
+		for (USceneComponent* Child : PlayerCamera->GetAttachChildren())
+		{
+			if (Cast<USceneCaptureComponent2D>(Child) != nullptr)
+			{
+				++PhotoCaptureCount;
+			}
+		}
+	}
+
+	TestEqual(TEXT("Dropping the first camera destroys its PhotoCapture instead of leaking an orphaned one behind"),
+		PhotoCaptureCount, 1);
 
 	Character->Destroy();
 

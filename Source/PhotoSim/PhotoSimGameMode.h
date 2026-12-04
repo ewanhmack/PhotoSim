@@ -23,7 +23,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Round")
 	void StartRound();
 
-	void TryCaptureObjectiveAt(const FVector& Location, const FVector& Forward);
+	void TryCaptureObjectiveFromActor(AActor* HitActor);
 
 	const TArray<TObjectPtr<UPhotoSubjectComponent>>& GetSubjects() const { return Subjects; }
 

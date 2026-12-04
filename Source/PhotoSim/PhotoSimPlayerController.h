@@ -64,6 +64,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Pause Menu")
 	void ResumeGame();
 
+	// Every mapping context currently driving this player - base gameplay, pause, and the
+	// equipped camera's own context if any - for the read-only controls reference in the pause
+	// menu. Not a general-purpose input query; scoped to exactly what that screen needs to show.
+	TArray<UInputMappingContext*> GetMappingContextsForControlsDisplay() const;
+
 private:
 	void TogglePauseMenu(const FInputActionValue& Value);
 

@@ -24,7 +24,16 @@ public:
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	UFUNCTION()
 	void OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+
+	UFUNCTION()
+	void OnSphereEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+
+	// Temporary diagnostic: unconditional throttled heartbeat, so a silent tick (vs. a
+	// distance that's unexpectedly large) are distinguishable. Remove with the rest of
+	// the [CameraDrop] diagnostics once the pickup bug is found.
+	float DiagnosticLogAccumulator = 0.f;
 };

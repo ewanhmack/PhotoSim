@@ -59,16 +59,6 @@ void UViewfinderWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
 	CachedViewportSize = MyGeometry.GetLocalSize();
-
-	if (GFrameCounter % 90 == 0)
-	{
-		const float Scale = GetFrameScale();
-		UE_LOG(LogTemp, Warning, TEXT("[ViewfinderDiag] CachedViewportSize=(%.1f,%.1f) Scale=%.3f FrameSize=(%.1f,%.1f) MaskOuterSize=(%.1f,%.1f) Roll=%.1f"),
-			CachedViewportSize.X, CachedViewportSize.Y, Scale,
-			GetFrameWidth().Get(), GetFrameHeight().Get(),
-			GetMaskOuterWidth().Get(), GetMaskOuterHeight().Get(),
-			OwningCamera.IsValid() ? OwningCamera->GetRollDegrees() : -1.f);
-	}
 }
 
 TOptional<FSlateRenderTransform> UViewfinderWidget::GetFrameRenderTransform() const
@@ -85,6 +75,11 @@ float UViewfinderWidget::GetFrameScale() const
 
 	const float W = CachedViewportSize.X;
 	const float H = CachedViewportSize.Y;
+
+	if (W <= 0.f || H <= 0.f)
+	{
+		return 1.f;
+	}
 
 	const float ScaleForWidth = W / (W * CosTheta + H * SinTheta);
 	const float ScaleForHeight = H / (H * CosTheta + W * SinTheta);

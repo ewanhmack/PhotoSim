@@ -25,24 +25,19 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Objective Area")
 	TObjectPtr<UTextRenderComponent> Label;
 
+	// Tag carried by the real actor(s) in the level this objective photographs - the bridge
+	// mesh, the village houses, the lake's collision plane, and so on. Set per placed instance.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Objective Area")
-	float RequiredFacingToleranceDegrees = 45.f;
+	FName SubjectTag;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Objective Area")
 	bool bShowLabelInGame = false;
 
-	bool TryCaptureFrom(const FVector& CandidateLocation, const FVector& CandidateForward);
-
-	UFUNCTION(BlueprintPure, Category = "Objective Area")
-	static bool IsPointInsideBoxExtent(const FVector& LocalPoint, const FVector& Extent);
-
-	UFUNCTION(BlueprintPure, Category = "Objective Area")
-	static bool IsWithinFacingTolerance(const FVector& CandidateForward, const FVector& RequiredForward, float ToleranceDegrees);
+	// Called with whatever actor the camera's shutter-time line trace hit. Captures this
+	// objective if that actor carries SubjectTag, regardless of where the photographer is
+	// standing - the photo's content is what matters, not the location it was taken from.
+	bool TryCaptureFromActor(const AActor* HitActor);
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
-
-private:
-	bool IsLocationInsideArea(const FVector& CandidateLocation) const;
-	bool IsLookingInRightDirection(const FVector& CandidateForward) const;
 };

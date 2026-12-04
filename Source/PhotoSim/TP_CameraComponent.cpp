@@ -299,6 +299,14 @@ void UTP_CameraComponent::ConfigureFromBodyDefinition(const FCameraBodyDefinitio
 
 	RefreshCarriedWeight();
 
+	// Temporary diagnostic: confirm the medium type actually landed on this component, not just
+	// on the pickup's BodyDefinition that was passed in - item 2's missing shot counter traces
+	// back to one of these two spots. Remove once the counter is confirmed showing.
+	UE_LOG(LogTemp, Warning, TEXT("[FilmCounter] ConfigureFromBodyDefinition on %s - InBodyDefinition.MediumType=%s, CurrentBodyDefinition.MediumType=%s"),
+		*GetOwner()->GetName(),
+		InBodyDefinition.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital"),
+		CurrentBodyDefinition.MediumType == ECameraMediumType::Film ? TEXT("Film") : TEXT("Digital"));
+
 	UE_LOG(LogTemp, Log, TEXT("[Camera] Configured body: %s"), *InBodyDefinition.Name.ToString());
 }
 
@@ -389,6 +397,14 @@ void UTP_CameraComponent::ToggleViewfinder()
 				}
 				ViewfinderWidgetInstance->AddToViewport();
 			}
+
+			// Temporary diagnostic: confirm IsFilmBody() at the exact moment the viewfinder is
+			// raised, where GetFilmShotCounterVisibility reads it. Remove with the rest of the
+			// [FilmCounter] diagnostics once the counter is confirmed showing.
+			UE_LOG(LogTemp, Warning, TEXT("[FilmCounter] ToggleViewfinder raised on %s - IsFilmBody()=%s, ViewfinderWidgetInstance class=%s"),
+				*GetOwner()->GetName(),
+				IsFilmBody() ? TEXT("true") : TEXT("false"),
+				ViewfinderWidgetInstance != nullptr ? *ViewfinderWidgetInstance->GetClass()->GetName() : TEXT("NULL"));
 		}
 	}
 	else if (ViewfinderWidgetInstance != nullptr)
@@ -689,12 +705,9 @@ void UTP_CameraComponent::TakePhoto()
 
 	UE_LOG(LogTemp, Log, TEXT("[Camera] Photo taken."));
 
-	if (UCameraComponent* ObjectiveCheckCamera = Character->GetFirstPersonCameraComponent())
+	if (APhotoSimGameMode* PhotoGameMode = GetWorld()->GetAuthGameMode<APhotoSimGameMode>())
 	{
-		if (APhotoSimGameMode* PhotoGameMode = GetWorld()->GetAuthGameMode<APhotoSimGameMode>())
-		{
-			PhotoGameMode->TryCaptureObjectiveAt(Character->GetActorLocation(), ObjectiveCheckCamera->GetForwardVector());
-		}
+		PhotoGameMode->TryCaptureObjectiveFromActor(GetFocusedActor());
 	}
 
 	if (ShutterSound != nullptr)
@@ -810,14 +823,15 @@ void UTP_CameraComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 
+	// Roll only affects the captured photo (PhotoCapture's own rotation, below) - the held model
+	// tracks hip/viewfinder pose with no roll baked in. Compounding roll onto this pose used to
+	// rotate the held camera around the wrong axis once the mesh-alignment yaw was factored in,
+	// which read as the camera swinging forward and back instead of tilting in place.
 	const FTransform BasePose = bIsAiming ? ViewfinderPose : HipPose;
 
-	const FQuat RollQuat(FRotator(0.f, 0.f, GetRollDegrees()));
-	const FTransform TargetPose(BasePose.GetRotation() * RollQuat, BasePose.GetLocation());
-
-	const FVector NewLocation = FMath::VInterpTo(GetRelativeLocation(), TargetPose.GetLocation(), DeltaTime, RaiseInterpSpeed);
+	const FVector NewLocation = FMath::VInterpTo(GetRelativeLocation(), BasePose.GetLocation(), DeltaTime, RaiseInterpSpeed);
 	const float RotationAlpha = FMath::Clamp(DeltaTime * RaiseInterpSpeed, 0.f, 1.f);
-	const FQuat NewRotation = FQuat::Slerp(GetRelativeRotation().Quaternion(), TargetPose.GetRotation(), RotationAlpha);
+	const FQuat NewRotation = FQuat::Slerp(GetRelativeRotation().Quaternion(), BasePose.GetRotation(), RotationAlpha);
 	SetRelativeLocationAndRotation(NewLocation, NewRotation);
 
 	if (!bFocusModifierHeld)
@@ -904,6 +918,18 @@ void UTP_CameraComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 				Subsystem->RemoveMappingContext(CameraMappingContext);
 			}
 		}
+	}
+
+	if (PhotoCapture != nullptr)
+	{
+		PhotoCapture->DestroyComponent();
+		PhotoCapture = nullptr;
+	}
+
+	if (LensCapture != nullptr)
+	{
+		LensCapture->DestroyComponent();
+		LensCapture = nullptr;
 	}
 
 	Super::EndPlay(EndPlayReason);

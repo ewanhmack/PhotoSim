@@ -1,53 +1,24 @@
 #include "PauseMenuWidget.h"
-#include "PhotoLibrarySubsystem.h"
-#include "Kismet/GameplayStatics.h"
+#include "PhotoGalleryWidget.h"
+#include "PhotoSimPlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
-#include "Engine/Texture2D.h"
-#include "Engine/GameInstance.h"
+#include "InputMappingContext.h"
+#include "InputAction.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
-#include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
-#include "Widgets/Images/SImage.h"
 #include "Styling/CoreStyle.h"
-#include "Styling/SlateBrush.h"
 #include "InputCoreTypes.h"
 #include "WidgetHelpers.h"
-
-namespace
-{
-
-	const FVector2D MaxPhotoSize(720.f, 440.f);
-}
-
-TSharedRef<SWidget> UPauseMenuWidget::MakeMenuButton(const FString& Label, FOnClicked OnClicked) const
-{
-	return SNew(SButton)
-		.ButtonStyle(FCoreStyle::Get(), "NoBorder")
-		.OnClicked(OnClicked)
-		.ContentPadding(FMargin(0.f))
-		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(1.f, 1.f, 1.f, 0.08f))
-			.Padding(FMargin(28.f, 12.f))
-			.HAlign(HAlign_Center)
-			[
-				SNew(STextBlock)
-				.Text(FText::FromString(Label))
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-				.ColorAndOpacity(FLinearColor::White)
-			]
-		];
-}
 
 TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 {
 	const FSlateFontInfo TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 28);
+	const FSlateFontInfo ColumnHeaderFont = FCoreStyle::GetDefaultFontStyle("Bold", 16);
 
 	TSharedRef<SVerticalBox> MainMenuPage =
 		SNew(SVerticalBox)
@@ -67,136 +38,93 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 		[ MakeMenuButton(TEXT("Gallery"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnGalleryClicked)) ]
 
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0.f, 6.f)
+		[ MakeMenuButton(TEXT("Settings"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnSettingsClicked)) ]
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0.f, 6.f)
 		[ MakeMenuButton(TEXT("Quit"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnQuitClicked)) ];
 
-	TSharedRef<SVerticalBox> GalleryPlaybackPage =
+	TSharedRef<SVerticalBox> SettingsPage =
 		SNew(SVerticalBox)
 
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 28.f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("SETTINGS")))
+			.Font(TitleFont)
+			.ColorAndOpacity(FLinearColor::White)
+		]
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0.f, 6.f)
+		[ MakeMenuButton(TEXT("Layouts"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnLayoutsClicked)) ]
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0.f, 6.f)
+		[ MakeMenuButton(TEXT("< Back"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnSettingsBackClicked)) ];
+
+	TSharedRef<SVerticalBox> LayoutsPage =
+		SNew(SVerticalBox)
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 20.f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("LAYOUTS")))
+			.Font(TitleFont)
+			.ColorAndOpacity(FLinearColor::White)
+		]
+
+		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
 			SNew(SHorizontalBox)
 
-			+ SHorizontalBox::Slot().AutoWidth()
-			[ MakeMenuButton(TEXT("< Back"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnBackClicked)) ]
-
-			+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 18.f, 0.f)
 			[
-				SNew(STextBlock)
-				.Text(FText::FromString(TEXT("GALLERY")))
-				.Font(TitleFont)
-				.ColorAndOpacity(FLinearColor::White)
-			]
+				SNew(SVerticalBox)
 
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				SNew(STextBlock)
-				.Text_UObject(this, &UPauseMenuWidget::GetPhotoCounterText)
-				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
-				.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.6f))
-			]
-		]
-
-		+ SVerticalBox::Slot().FillHeight(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
-		[
-			SNew(SOverlay)
-
-			+ SOverlay::Slot()
-			[
-				SNew(SBox)
-				.WidthOverride_UObject(this, &UPauseMenuWidget::GetPhotoWidthOverride)
-				.HeightOverride_UObject(this, &UPauseMenuWidget::GetPhotoHeightOverride)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
 				[
-					SNew(SBorder)
-					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-					.BorderBackgroundColor(FLinearColor(1.f, 1.f, 1.f, 0.2f))
-					.Padding(FMargin(4.f))
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("KEYBOARD & MOUSE")))
+					.Font(ColumnHeaderFont)
+					.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.85f))
+				]
+
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()
 					[
-						SNew(SImage).Image_UObject(this, &UPauseMenuWidget::GetCurrentBrush)
+						SAssignNew(KeyboardBindingsColumn, SVerticalBox)
 					]
 				]
 			]
-
-			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(14.f)
-			[
-				SNew(STextBlock)
-				.Text_UObject(this, &UPauseMenuWidget::GetPhotoSettingsText)
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
-				.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.85f))
-			]
-
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[
-				SNew(STextBlock)
-				.Text(FText::FromString(TEXT("No photos yet.")))
-				.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.5f))
-				.Visibility_UObject(this, &UPauseMenuWidget::GetEmptyLibraryTextVisibility)
-			]
-		]
-
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
-		[
-			SNew(SHorizontalBox)
-
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)
-			[ MakeMenuButton(TEXT("<"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnPrevClicked)) ]
 
 			+ SHorizontalBox::Slot().FillWidth(1.f)
 			[
-				SNew(SBox).HeightOverride(56.f)
+				SNew(SVerticalBox)
+
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
 				[
-					SAssignNew(FilmstripBox, SScrollBox)
-					.Orientation(Orient_Horizontal)
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("GAMEPAD")))
+					.Font(ColumnHeaderFont)
+					.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.85f))
+				]
+
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()
+					[
+						SAssignNew(GamepadBindingsColumn, SVerticalBox)
+					]
 				]
 			]
-
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f, 0.f, 0.f)
-			[ MakeMenuButton(TEXT(">"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnNextClicked)) ]
 		]
 
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f).HAlign(HAlign_Center)
-		[
-			SNew(SHorizontalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 20.f, 0.f, 0.f)
+		[ MakeMenuButton(TEXT("< Back"), FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnLayoutsBackClicked)) ];
 
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
-			[
-				SNew(SButton)
-				.ButtonStyle(FCoreStyle::Get(), "NoBorder")
-				.ContentPadding(FMargin(0.f))
-				.OnClicked(FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnFavoriteClicked))
-				[
-					SNew(SBorder)
-					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-					.BorderBackgroundColor(FLinearColor(1.f, 1.f, 1.f, 0.08f))
-					.Padding(FMargin(20.f, 10.f))
-					[
-						SNew(STextBlock)
-						.Text_UObject(this, &UPauseMenuWidget::GetFavoriteButtonLabel)
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-						.ColorAndOpacity_UObject(this, &UPauseMenuWidget::GetFavoriteButtonColor)
-					]
-				]
-			]
-
-			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				SNew(SButton)
-				.ButtonStyle(FCoreStyle::Get(), "NoBorder")
-				.ContentPadding(FMargin(0.f))
-				.OnClicked(FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnDeleteClicked))
-				[
-					SNew(SBorder)
-					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-					.BorderBackgroundColor(FLinearColor(1.f, 1.f, 1.f, 0.08f))
-					.Padding(FMargin(20.f, 10.f))
-					[
-						SNew(STextBlock)
-						.Text_UObject(this, &UPauseMenuWidget::GetDeleteButtonLabel)
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-						.ColorAndOpacity(FLinearColor(1.f, 0.4f, 0.35f))
-					]
-				]
-			]
-		];
+	GalleryInstance = CreateWidget<UPhotoGalleryWidget>(GetOwningPlayer(), UPhotoGalleryWidget::StaticClass());
+	GalleryInstance->OnCloseRequested.BindUObject(this, &UPauseMenuWidget::OnGalleryClosed);
 
 	return SNew(SOverlay)
 
@@ -209,182 +137,100 @@ TSharedRef<SWidget> UPauseMenuWidget::RebuildWidget()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
 		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(0.04f, 0.04f, 0.04f, 0.97f))
-			.Padding(FMargin(36.f))
+			SNew(SBox).WidthOverride(640.f).HeightOverride(520.f)
 			[
-				SAssignNew(Switcher, SWidgetSwitcher)
-
-				+ SWidgetSwitcher::Slot()
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(0.04f, 0.04f, 0.04f, 0.97f))
+				.Padding(FMargin(36.f))
 				[
-					MainMenuPage
-				]
+					SAssignNew(Switcher, SWidgetSwitcher)
 
-				+ SWidgetSwitcher::Slot()
-				[
-					GalleryPlaybackPage
-				]
-			]
-		];
-}
-
-UPhotoLibrarySubsystem* UPauseMenuWidget::GetPhotoLibrary() const
-{
-	UGameInstance* GameInstance = UGameplayStatics::GetGameInstance(this);
-	return GameInstance != nullptr ? GameInstance->GetSubsystem<UPhotoLibrarySubsystem>() : nullptr;
-}
-
-void UPauseMenuWidget::RefreshGallery()
-{
-	GalleryBrushes.Empty();
-	if (FilmstripBox.IsValid())
-	{
-		FilmstripBox->ClearChildren();
-	}
-
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	const TArray<FPhotoRecord> EmptyPhotos;
-	const TArray<FPhotoRecord>& Photos = Library != nullptr ? Library->GetPhotos() : EmptyPhotos;
-
-	for (const FPhotoRecord& Record : Photos)
-	{
-		TSharedPtr<FSlateBrush> Brush = MakeShared<FSlateBrush>();
-		if (Record.Texture != nullptr)
-		{
-			Brush->SetResourceObject(Record.Texture);
-			Brush->ImageSize = FVector2D(Record.Texture->GetSizeX(), Record.Texture->GetSizeY());
-			Brush->DrawAs = ESlateBrushDrawType::Image;
-		}
-		GalleryBrushes.Add(Brush);
-	}
-
-	CurrentPhotoIndex = FMath::Clamp(CurrentPhotoIndex, 0, FMath::Max(Photos.Num() - 1, 0));
-
-	if (!FilmstripBox.IsValid())
-	{
-		return;
-	}
-
-	for (int32 Index = 0; Index < GalleryBrushes.Num(); ++Index)
-	{
-		FilmstripBox->AddSlot()
-		.Padding(FMargin(3.f, 0.f))
-		[
-			SNew(SButton)
-			.ButtonStyle(FCoreStyle::Get(), "NoBorder")
-			.ContentPadding(FMargin(0.f))
-			.OnClicked(FOnClicked::CreateUObject(this, &UPauseMenuWidget::OnThumbnailClicked, Index))
-			[
-				SNew(SBox)
-				.WidthOverride(64.f)
-				.HeightOverride(40.f)
-				[
-					SNew(SBorder)
-					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-					.BorderBackgroundColor_Lambda([this, Index]()
-					{
-						return Index == CurrentPhotoIndex ? FLinearColor(1.f, 1.f, 1.f, 0.9f) : FLinearColor(1.f, 1.f, 1.f, 0.15f);
-					})
-					.Padding(FMargin(2.f))
+					+ SWidgetSwitcher::Slot() // MainMenuPageIndex
 					[
-						SNew(SImage).Image(GalleryBrushes[Index].Get())
+						MainMenuPage
+					]
+
+					+ SWidgetSwitcher::Slot() // GalleryPageIndex
+					[
+						GalleryInstance->TakeWidget()
+					]
+
+					+ SWidgetSwitcher::Slot() // SettingsPageIndex
+					[
+						SettingsPage
+					]
+
+					+ SWidgetSwitcher::Slot() // LayoutsPageIndex
+					[
+						LayoutsPage
 					]
 				]
 			]
 		];
-	}
 }
 
-void UPauseMenuWidget::StepPhoto(int32 Direction)
+void UPauseMenuWidget::RefreshControlsLayout()
 {
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	const int32 Num = Library != nullptr ? Library->GetPhotos().Num() : 0;
-	if (Num == 0)
+	if (!KeyboardBindingsColumn.IsValid() || !GamepadBindingsColumn.IsValid())
 	{
 		return;
 	}
 
-	CurrentPhotoIndex = ((CurrentPhotoIndex + Direction) % Num + Num) % Num;
-	bConfirmingDelete = false;
-}
+	KeyboardBindingsColumn->ClearChildren();
+	GamepadBindingsColumn->ClearChildren();
 
-const FSlateBrush* UPauseMenuWidget::GetCurrentBrush() const
-{
-	return GalleryBrushes.IsValidIndex(CurrentPhotoIndex) ? GalleryBrushes[CurrentPhotoIndex].Get() : nullptr;
-}
-
-FOptionalSize UPauseMenuWidget::GetPhotoWidthOverride() const
-{
-	const FSlateBrush* Brush = GetCurrentBrush();
-	if (Brush == nullptr)
+	APhotoSimPlayerController* PC = GetOwningPlayer<APhotoSimPlayerController>();
+	if (PC == nullptr)
 	{
-		return MaxPhotoSize.X;
-	}
-	return ComputeAspectFitSize(Brush->ImageSize.X, Brush->ImageSize.Y, MaxPhotoSize.X, MaxPhotoSize.Y).X;
-}
-
-FOptionalSize UPauseMenuWidget::GetPhotoHeightOverride() const
-{
-	const FSlateBrush* Brush = GetCurrentBrush();
-	if (Brush == nullptr)
-	{
-		return MaxPhotoSize.Y;
-	}
-	return ComputeAspectFitSize(Brush->ImageSize.X, Brush->ImageSize.Y, MaxPhotoSize.X, MaxPhotoSize.Y).Y;
-}
-
-FText UPauseMenuWidget::GetPhotoCounterText() const
-{
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	const int32 Num = Library != nullptr ? Library->GetPhotos().Num() : 0;
-	if (Num == 0)
-	{
-		return FText::GetEmpty();
-	}
-	return FText::FromString(FString::Printf(TEXT("%d / %d"), CurrentPhotoIndex + 1, Num));
-}
-
-FText UPauseMenuWidget::GetPhotoSettingsText() const
-{
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	if (Library == nullptr || !Library->GetPhotos().IsValidIndex(CurrentPhotoIndex))
-	{
-		return FText::GetEmpty();
+		return;
 	}
 
-	const FPhotoMetadata& Metadata = Library->GetPhotos()[CurrentPhotoIndex].Metadata;
-	return FText::FromString(FString::Printf(TEXT("%s\nf/%.1f  1/%.0f  ISO %.0f  %.0fmm\n%s"),
-		*Metadata.CameraBodyName,
-		Metadata.Aperture,
-		Metadata.ShutterSpeed,
-		Metadata.ISO,
-		Metadata.FocalLengthMM,
-		*Metadata.Timestamp.ToString(TEXT("%Y-%m-%d  %H:%M"))));
-}
+	auto MakeBindingRow = [](const FText& ActionName, const FText& KeyName) -> TSharedRef<SWidget>
+	{
+		return SNew(SHorizontalBox)
 
-FText UPauseMenuWidget::GetFavoriteButtonLabel() const
-{
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	const bool bFavorite = Library != nullptr && Library->GetPhotos().IsValidIndex(CurrentPhotoIndex) && Library->GetPhotos()[CurrentPhotoIndex].bFavorite;
-	return FText::FromString(bFavorite ? TEXT("Favorited") : TEXT("Favorite"));
-}
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(STextBlock)
+				.Text(ActionName)
+				.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.85f))
+			]
 
-FSlateColor UPauseMenuWidget::GetFavoriteButtonColor() const
-{
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	const bool bFavorite = Library != nullptr && Library->GetPhotos().IsValidIndex(CurrentPhotoIndex) && Library->GetPhotos()[CurrentPhotoIndex].bFavorite;
-	return bFavorite ? FSlateColor(FLinearColor(1.f, 0.78f, 0.1f)) : FSlateColor(FLinearColor::White);
-}
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(STextBlock)
+				.Text(KeyName)
+				.ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.4f, 1.f))
+			];
+	};
 
-FText UPauseMenuWidget::GetDeleteButtonLabel() const
-{
-	return FText::FromString(bConfirmingDelete ? TEXT("Confirm Delete?") : TEXT("Delete"));
-}
+	for (const UInputMappingContext* Context : PC->GetMappingContextsForControlsDisplay())
+	{
+		if (Context == nullptr)
+		{
+			continue;
+		}
 
-EVisibility UPauseMenuWidget::GetEmptyLibraryTextVisibility() const
-{
-	return GalleryBrushes.Num() == 0 ? EVisibility::Visible : EVisibility::Collapsed;
+		for (const FEnhancedActionKeyMapping& Mapping : Context->GetMappings())
+		{
+			if (Mapping.Action == nullptr)
+			{
+				continue;
+			}
+
+			FString ActionDisplayName = Mapping.Action->GetName();
+			ActionDisplayName.RemoveFromStart(TEXT("IA_"));
+			const FText ActionName = FText::FromString(ActionDisplayName);
+			const FText KeyName = Mapping.Key.GetDisplayName();
+			TSharedPtr<SVerticalBox>& Column = Mapping.Key.IsGamepadKey() ? GamepadBindingsColumn : KeyboardBindingsColumn;
+
+			Column->AddSlot().AutoHeight().Padding(0.f, 2.f)
+			[
+				MakeBindingRow(ActionName, KeyName)
+			];
+		}
+	}
 }
 
 FReply UPauseMenuWidget::OnResumeClicked()
@@ -395,17 +241,60 @@ FReply UPauseMenuWidget::OnResumeClicked()
 
 FReply UPauseMenuWidget::OnGalleryClicked()
 {
-
-	if (UPhotoLibrarySubsystem* Library = GetPhotoLibrary())
+	if (GalleryInstance != nullptr)
 	{
-		CurrentPhotoIndex = Library->GetPhotos().Num() - 1;
+		GalleryInstance->JumpToLatestPhoto();
 	}
-	bConfirmingDelete = false;
-	RefreshGallery();
 
 	if (Switcher.IsValid())
 	{
-		Switcher->SetActiveWidgetIndex(1);
+		Switcher->SetActiveWidgetIndex(GalleryPageIndex);
+	}
+	return FReply::Handled();
+}
+
+void UPauseMenuWidget::OnGalleryClosed()
+{
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(MainMenuPageIndex);
+	}
+}
+
+FReply UPauseMenuWidget::OnSettingsClicked()
+{
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(SettingsPageIndex);
+	}
+	return FReply::Handled();
+}
+
+FReply UPauseMenuWidget::OnSettingsBackClicked()
+{
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(MainMenuPageIndex);
+	}
+	return FReply::Handled();
+}
+
+FReply UPauseMenuWidget::OnLayoutsClicked()
+{
+	RefreshControlsLayout();
+
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(LayoutsPageIndex);
+	}
+	return FReply::Handled();
+}
+
+FReply UPauseMenuWidget::OnLayoutsBackClicked()
+{
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(SettingsPageIndex);
 	}
 	return FReply::Handled();
 }
@@ -419,78 +308,12 @@ FReply UPauseMenuWidget::OnQuitClicked()
 	return FReply::Handled();
 }
 
-FReply UPauseMenuWidget::OnBackClicked()
-{
-	if (Switcher.IsValid())
-	{
-		Switcher->SetActiveWidgetIndex(0);
-	}
-	return FReply::Handled();
-}
-
-FReply UPauseMenuWidget::OnThumbnailClicked(int32 PhotoIndex)
-{
-	CurrentPhotoIndex = PhotoIndex;
-	bConfirmingDelete = false;
-	return FReply::Handled();
-}
-
-FReply UPauseMenuWidget::OnPrevClicked()
-{
-	StepPhoto(-1);
-	return FReply::Handled();
-}
-
-FReply UPauseMenuWidget::OnNextClicked()
-{
-	StepPhoto(1);
-	return FReply::Handled();
-}
-
-FReply UPauseMenuWidget::OnFavoriteClicked()
-{
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	if (Library != nullptr && Library->GetPhotos().IsValidIndex(CurrentPhotoIndex))
-	{
-		Library->ToggleFavorite(Library->GetPhotos()[CurrentPhotoIndex].Id);
-	}
-	return FReply::Handled();
-}
-
-FReply UPauseMenuWidget::OnDeleteClicked()
-{
-	UPhotoLibrarySubsystem* Library = GetPhotoLibrary();
-	if (Library == nullptr || !Library->GetPhotos().IsValidIndex(CurrentPhotoIndex))
-	{
-		return FReply::Handled();
-	}
-
-	if (!bConfirmingDelete)
-	{
-		bConfirmingDelete = true;
-		return FReply::Handled();
-	}
-
-	Library->DeletePhoto(Library->GetPhotos()[CurrentPhotoIndex].Id);
-	bConfirmingDelete = false;
-	RefreshGallery();
-	return FReply::Handled();
-}
-
 FReply UPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 1)
+	if (Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == GalleryPageIndex && GalleryInstance != nullptr
+		&& GalleryInstance->HandleArrowKey(InKeyEvent.GetKey()))
 	{
-		if (InKeyEvent.GetKey() == EKeys::Left)
-		{
-			StepPhoto(-1);
-			return FReply::Handled();
-		}
-		if (InKeyEvent.GetKey() == EKeys::Right)
-		{
-			StepPhoto(1);
-			return FReply::Handled();
-		}
+		return FReply::Handled();
 	}
 
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);

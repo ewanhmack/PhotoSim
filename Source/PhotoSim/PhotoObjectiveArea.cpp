@@ -36,46 +36,17 @@ void APhotoObjectiveArea::OnConstruction(const FTransform& Transform)
 	}
 }
 
-bool APhotoObjectiveArea::TryCaptureFrom(const FVector& CandidateLocation, const FVector& CandidateForward)
+bool APhotoObjectiveArea::TryCaptureFromActor(const AActor* HitActor)
 {
 	if (PhotoSubject == nullptr || PhotoSubject->bIsCaptured)
 	{
 		return false;
 	}
 
-	if (!IsLocationInsideArea(CandidateLocation) || !IsLookingInRightDirection(CandidateForward))
+	if (HitActor == nullptr || SubjectTag.IsNone() || !HitActor->Tags.Contains(SubjectTag))
 	{
 		return false;
 	}
 
 	return PhotoSubject->TryCapture();
-}
-
-bool APhotoObjectiveArea::IsLocationInsideArea(const FVector& CandidateLocation) const
-{
-	if (AreaVolume == nullptr)
-	{
-		return false;
-	}
-
-	const FVector LocalPoint = AreaVolume->GetComponentTransform().InverseTransformPosition(CandidateLocation);
-	return IsPointInsideBoxExtent(LocalPoint, AreaVolume->GetUnscaledBoxExtent());
-}
-
-bool APhotoObjectiveArea::IsLookingInRightDirection(const FVector& CandidateForward) const
-{
-	return IsWithinFacingTolerance(CandidateForward, GetActorForwardVector(), RequiredFacingToleranceDegrees);
-}
-
-bool APhotoObjectiveArea::IsPointInsideBoxExtent(const FVector& LocalPoint, const FVector& Extent)
-{
-	return FMath::Abs(LocalPoint.X) <= Extent.X
-		&& FMath::Abs(LocalPoint.Y) <= Extent.Y
-		&& FMath::Abs(LocalPoint.Z) <= Extent.Z;
-}
-
-bool APhotoObjectiveArea::IsWithinFacingTolerance(const FVector& CandidateForward, const FVector& RequiredForward, float ToleranceDegrees)
-{
-	const float CosTolerance = FMath::Cos(FMath::DegreesToRadians(ToleranceDegrees));
-	return FVector::DotProduct(CandidateForward.GetSafeNormal(), RequiredForward.GetSafeNormal()) >= CosTolerance;
 }

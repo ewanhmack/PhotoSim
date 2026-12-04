@@ -46,11 +46,16 @@ void APhotoSimGameMode::StartRound()
 	GetWorldTimerManager().SetTimer(RoundTimerHandle, this, &APhotoSimGameMode::TickRoundTimer, TimerTickInterval, true);
 }
 
-void APhotoSimGameMode::TryCaptureObjectiveAt(const FVector& Location, const FVector& Forward)
+void APhotoSimGameMode::TryCaptureObjectiveFromActor(AActor* HitActor)
 {
+	if (HitActor == nullptr)
+	{
+		return;
+	}
+
 	for (TActorIterator<APhotoObjectiveArea> It(GetWorld()); It; ++It)
 	{
-		It->TryCaptureFrom(Location, Forward);
+		It->TryCaptureFromActor(HitActor);
 	}
 }
 

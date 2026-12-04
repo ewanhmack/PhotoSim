@@ -1,9 +1,9 @@
 #include "EndOfRoundWidget.h"
+#include "PhotoGalleryWidget.h"
 #include "WidgetHelpers.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
-#include "Widgets/Layout/SBorder.h"
-#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Styling/CoreStyle.h"
 
@@ -23,24 +23,38 @@ TSharedRef<SWidget> UEndOfRoundWidget::RebuildWidget()
 		? FLinearColor(0.4f, 0.9f, 0.5f)
 		: FLinearColor(0.9f, 0.4f, 0.35f);
 
-	TSharedRef<SWidget> RestartButton =
-		SNew(SButton)
-		.ButtonStyle(FCoreStyle::Get(), "NoBorder")
-		.OnClicked(FOnClicked::CreateUObject(this, &UEndOfRoundWidget::OnRestartClicked))
-		.ContentPadding(FMargin(0.f))
+	TSharedRef<SWidget> ResultsPage =
+		SNew(SVerticalBox)
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 10.f)
 		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(1.f, 1.f, 1.f, 0.1f))
-			.Padding(FMargin(32.f, 12.f))
-			.HAlign(HAlign_Center)
-			[
-				SNew(STextBlock)
-				.Text(FText::FromString(TEXT("PLAY AGAIN")))
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-				.ColorAndOpacity(FLinearColor::White)
-			]
+			SNew(STextBlock)
+			.Text_UObject(this, &UEndOfRoundWidget::GetHeadlineText)
+			.Font(TitleFont)
+			.ColorAndOpacity(HeadlineColor)
+		]
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 32.f)
+		[
+			SNew(STextBlock)
+			.Text_UObject(this, &UEndOfRoundWidget::GetSubtitleText)
+			.Font(SubtitleFont)
+			.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.7f))
+		]
+
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+			[ MakeMenuButton(TEXT("PLAY AGAIN"), FOnClicked::CreateUObject(this, &UEndOfRoundWidget::OnRestartClicked)) ]
+
+			+ SHorizontalBox::Slot().AutoWidth()
+			[ MakeMenuButton(TEXT("VIEW GALLERY"), FOnClicked::CreateUObject(this, &UEndOfRoundWidget::OnGalleryClicked)) ]
 		];
+
+	GalleryInstance = CreateWidget<UPhotoGalleryWidget>(GetOwningPlayer(), UPhotoGalleryWidget::StaticClass());
+	GalleryInstance->OnCloseRequested.BindUObject(this, &UEndOfRoundWidget::OnGalleryClosed);
 
 	return SNew(SOverlay)
 
@@ -53,27 +67,16 @@ TSharedRef<SWidget> UEndOfRoundWidget::RebuildWidget()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
 		[
-			SNew(SVerticalBox)
+			SAssignNew(Switcher, SWidgetSwitcher)
 
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 10.f)
+			+ SWidgetSwitcher::Slot()
 			[
-				SNew(STextBlock)
-				.Text_UObject(this, &UEndOfRoundWidget::GetHeadlineText)
-				.Font(TitleFont)
-				.ColorAndOpacity(HeadlineColor)
+				ResultsPage
 			]
 
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 32.f)
+			+ SWidgetSwitcher::Slot()
 			[
-				SNew(STextBlock)
-				.Text_UObject(this, &UEndOfRoundWidget::GetSubtitleText)
-				.Font(SubtitleFont)
-				.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.7f))
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-			[
-				RestartButton
+				GalleryInstance->TakeWidget()
 			]
 		];
 }
@@ -94,4 +97,37 @@ FReply UEndOfRoundWidget::OnRestartClicked()
 {
 	OnRestartRequested.ExecuteIfBound();
 	return FReply::Handled();
+}
+
+FReply UEndOfRoundWidget::OnGalleryClicked()
+{
+	if (GalleryInstance != nullptr)
+	{
+		GalleryInstance->JumpToLatestPhoto();
+	}
+
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(1);
+	}
+	return FReply::Handled();
+}
+
+void UEndOfRoundWidget::OnGalleryClosed()
+{
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(0);
+	}
+}
+
+FReply UEndOfRoundWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 1 && GalleryInstance != nullptr
+		&& GalleryInstance->HandleArrowKey(InKeyEvent.GetKey()))
+	{
+		return FReply::Handled();
+	}
+
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }

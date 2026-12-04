@@ -142,74 +142,67 @@ void FPhotoObjectiveSpec::Define()
 
 	Describe("PhotoObjectiveArea", [this]()
 	{
-		It("CapturesWhenInsideAreaAndFacingTheRightWay", [this]()
+		It("CapturesWhenHitActorCarriesTheSubjectTag", [this]()
 		{
 			APhotoObjectiveArea* Area = TestWorld->SpawnActor<APhotoObjectiveArea>();
-			Area->AreaVolume->SetBoxExtent(FVector(100.f, 100.f, 100.f));
+			Area->SubjectTag = TEXT("Objective.Bridge");
 
-			const bool bResult = Area->TryCaptureFrom(Area->GetActorLocation(), FVector::ForwardVector);
+			AActor* Bridge = TestWorld->SpawnActor<AActor>();
+			Bridge->Tags.Add(TEXT("Objective.Bridge"));
 
-			TestTrue(TEXT("Captures when standing in the area facing the required direction"), bResult);
+			const bool bResult = Area->TryCaptureFromActor(Bridge);
+
+			TestTrue(TEXT("Captures when the hit actor carries the matching tag, regardless of distance"), bResult);
 			TestTrue(TEXT("PhotoSubject is marked captured"), Area->PhotoSubject->bIsCaptured);
 		});
 
-		It("DoesNotCaptureWhenOutsideTheArea", [this]()
+		It("DoesNotCaptureWhenHitActorCarriesADifferentTag", [this]()
 		{
 			APhotoObjectiveArea* Area = TestWorld->SpawnActor<APhotoObjectiveArea>();
-			Area->AreaVolume->SetBoxExtent(FVector(100.f, 100.f, 100.f));
+			Area->SubjectTag = TEXT("Objective.Bridge");
 
-			const FVector FarAway = Area->GetActorLocation() + FVector(1000.f, 0.f, 0.f);
-			const bool bResult = Area->TryCaptureFrom(FarAway, FVector::ForwardVector);
+			AActor* SomethingElse = TestWorld->SpawnActor<AActor>();
+			SomethingElse->Tags.Add(TEXT("Objective.Mountain"));
 
-			TestFalse(TEXT("Does not capture from outside the area"), bResult);
+			const bool bResult = Area->TryCaptureFromActor(SomethingElse);
+
+			TestFalse(TEXT("Does not capture when the hit actor's tag doesn't match"), bResult);
 		});
 
-		It("DoesNotCaptureWhenFacingTheWrongWay", [this]()
+		It("DoesNotCaptureWithNoHitActor", [this]()
 		{
 			APhotoObjectiveArea* Area = TestWorld->SpawnActor<APhotoObjectiveArea>();
-			Area->AreaVolume->SetBoxExtent(FVector(100.f, 100.f, 100.f));
+			Area->SubjectTag = TEXT("Objective.Bridge");
 
-			const bool bResult = Area->TryCaptureFrom(Area->GetActorLocation(), -FVector::ForwardVector);
+			const bool bResult = Area->TryCaptureFromActor(nullptr);
 
-			TestFalse(TEXT("Does not capture when facing away from the required direction"), bResult);
+			TestFalse(TEXT("Does not capture when the shutter-time trace hit nothing"), bResult);
+		});
+
+		It("DoesNotCaptureWhenNoSubjectTagIsConfigured", [this]()
+		{
+			APhotoObjectiveArea* Area = TestWorld->SpawnActor<APhotoObjectiveArea>();
+
+			AActor* Bridge = TestWorld->SpawnActor<AActor>();
+			Bridge->Tags.Add(TEXT("Objective.Bridge"));
+
+			const bool bResult = Area->TryCaptureFromActor(Bridge);
+
+			TestFalse(TEXT("An objective area left with no SubjectTag never captures, rather than matching everything"), bResult);
 		});
 
 		It("SecondCaptureAttemptIsANoOp", [this]()
 		{
 			APhotoObjectiveArea* Area = TestWorld->SpawnActor<APhotoObjectiveArea>();
-			Area->AreaVolume->SetBoxExtent(FVector(100.f, 100.f, 100.f));
+			Area->SubjectTag = TEXT("Objective.Bridge");
 
-			Area->TryCaptureFrom(Area->GetActorLocation(), FVector::ForwardVector);
-			const bool bSecondResult = Area->TryCaptureFrom(Area->GetActorLocation(), FVector::ForwardVector);
+			AActor* Bridge = TestWorld->SpawnActor<AActor>();
+			Bridge->Tags.Add(TEXT("Objective.Bridge"));
+
+			Area->TryCaptureFromActor(Bridge);
+			const bool bSecondResult = Area->TryCaptureFromActor(Bridge);
 
 			TestFalse(TEXT("Already captured - second attempt is a no-op"), bSecondResult);
-		});
-	});
-
-	Describe("PhotoObjectiveArea pure math", [this]()
-	{
-		It("PointInsideBoxExtentRespectsAllThreeAxes", [this]()
-		{
-			const FVector Extent(100.f, 50.f, 25.f);
-
-			TestTrue(TEXT("Origin is always inside"), APhotoObjectiveArea::IsPointInsideBoxExtent(FVector::ZeroVector, Extent));
-			TestTrue(TEXT("Exactly on the boundary counts as inside"), APhotoObjectiveArea::IsPointInsideBoxExtent(FVector(100.f, 50.f, 25.f), Extent));
-			TestFalse(TEXT("Just past X is outside"), APhotoObjectiveArea::IsPointInsideBoxExtent(FVector(100.1f, 0.f, 0.f), Extent));
-			TestFalse(TEXT("Just past Y is outside"), APhotoObjectiveArea::IsPointInsideBoxExtent(FVector(0.f, 50.1f, 0.f), Extent));
-			TestFalse(TEXT("Just past Z is outside"), APhotoObjectiveArea::IsPointInsideBoxExtent(FVector(0.f, 0.f, 25.1f), Extent));
-		});
-
-		It("FacingToleranceAcceptsWithinConeAndRejectsOutside", [this]()
-		{
-			TestTrue(TEXT("Exact match always passes"), APhotoObjectiveArea::IsWithinFacingTolerance(FVector::ForwardVector, FVector::ForwardVector, 45.f));
-
-			const FVector Within30Degrees = FRotator(0.f, 30.f, 0.f).RotateVector(FVector::ForwardVector);
-			TestTrue(TEXT("30 degrees off passes a 45 degree tolerance"), APhotoObjectiveArea::IsWithinFacingTolerance(Within30Degrees, FVector::ForwardVector, 45.f));
-
-			const FVector Beyond60Degrees = FRotator(0.f, 60.f, 0.f).RotateVector(FVector::ForwardVector);
-			TestFalse(TEXT("60 degrees off fails a 45 degree tolerance"), APhotoObjectiveArea::IsWithinFacingTolerance(Beyond60Degrees, FVector::ForwardVector, 45.f));
-
-			TestFalse(TEXT("Facing directly away always fails"), APhotoObjectiveArea::IsWithinFacingTolerance(-FVector::ForwardVector, FVector::ForwardVector, 45.f));
 		});
 	});
 
